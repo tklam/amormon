@@ -491,20 +491,27 @@ impl Character {
 }
 
 const BUBBLE_COLS: usize = 26;
+/// An empty box, for letters the font does not have.
+const UNKNOWN: [u8; 8] = [0x7E, 0x42, 0x42, 0x42, 0x42, 0x42, 0x7E, 0];
 
 /// A speech bubble with word-wrapped text.
 pub fn bubble(text: &str, k: usize) -> Image {
     use font8x8::UnicodeFonts;
     let mut lines = vec![String::new()];
-    for word in text.split_whitespace() {
+    // Web addresses and the like may be longer than a line: break them.
+    let words = text.split_whitespace().flat_map(|w| {
+        let chars: Vec<char> = w.chars().collect();
+        chars.chunks(BUBBLE_COLS).map(|c| c.iter().collect::<String>()).collect::<Vec<_>>()
+    });
+    for word in words {
         let last = lines.last_mut().unwrap();
         if last.is_empty() {
-            *last = word.into();
+            *last = word;
         } else if last.chars().count() + 1 + word.chars().count() <= BUBBLE_COLS {
             last.push(' ');
-            last.push_str(word);
+            last.push_str(&word);
         } else {
-            lines.push(word.into());
+            lines.push(word);
         }
     }
     let cols = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
@@ -520,7 +527,7 @@ pub fn bubble(text: &str, k: usize) -> Image {
     });
     for (row, line) in lines.iter().enumerate() {
         for (col, ch) in line.chars().enumerate() {
-            let glyph = font8x8::BASIC_FONTS.get(ch).unwrap_or([0; 8]);
+            let glyph = font8x8::BASIC_FONTS.get(ch).or_else(|| font8x8::LATIN_FONTS.get(ch)).unwrap_or(UNKNOWN);
             for (gy, bits) in glyph.iter().enumerate() {
                 for gx in (0..8).filter(|gx| bits >> gx & 1 == 1) {
                     img.px[(6 + row * 10 + gy) * w + 6 + col * 8 + gx] = 0xFF20_2020;
@@ -630,6 +637,14 @@ mod tests {
         let img = Image { w: 1, h: 2, px: vec![1, 2] };
         assert_eq!(img.raised(0, 2).px, [0, 0, 1, 2]);
         assert_eq!(img.raised(2, 2).px, [1, 2, 0, 0]);
+    }
+
+    #[test]
+    fn bubbles_wrap_even_unbroken_text() {
+        let line = bubble("hi", 1).h;
+        let b = bubble(&"x".repeat(BUBBLE_COLS * 3), 1);
+        assert_eq!((b.w, b.h), (BUBBLE_COLS * 8 + 12, line + 20));
+        assert_ne!(bubble("\u{e9}", 1), bubble("\u{4e00}", 1));
     }
 
     #[test]

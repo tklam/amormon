@@ -7,6 +7,7 @@ mod evolve;
 mod fight;
 mod kwin;
 mod pet;
+mod script;
 mod sprite;
 mod world;
 mod x11;
@@ -15,7 +16,7 @@ use evolve::{Growth, GLOW_STEPS};
 use fight::{Beat, Fight};
 use pet::{Anim, Pet, Rng, State};
 use sprite::{Character, Image, Pack, TEAM_COLORS};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::error::Error;
 use std::io::{IsTerminal, Write};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -27,11 +28,14 @@ use x11rb::protocol::Event;
 
 const TICK: Duration = Duration::from_millis(33);
 const BUBBLE_SECS: f32 = 6.0;
+const MAX_NEWS: usize = 20;
 
 pub enum Msg {
     Kwin(kwin::Report),
     X(Event),
     Evolve,
+    /// Something for a character to say, already cleaned.
+    Say(String),
     Quit,
 }
 
@@ -58,11 +62,14 @@ Options:
   -s, --scale N        magnify the sprites 1-8 times (default: match the display)
   -e, --evolve         characters gain experience and evolve into stronger forms
       --no-fight       keep the peace: characters never fight when they meet
-  -q, --quiet          no speech bubbles
+  -q, --quiet          no speech bubbles at all
+      --no-tips        say only what scripts and --say ask for, and no tips
+      --no-scripts     do not run your scripts
       --click-through  let the mouse pass through the characters
       --backend B      where to learn about windows: auto, kwin or x11 (default auto)
   -l, --list           list the available characters
       --credits        where the characters come from, their artists and licences
+      --say TEXT       have a running amormon say something ('@goblin Hi!' picks who)
       --evolve-now     make everyone in a running amormon evolve at once
       --quit           send a running amormon home
   -v, --verbose        log what the characters are up to
@@ -70,7 +77,10 @@ Options:
   -V, --version        show the version
 
 Drag a character to move or throw it, click it for a word, middle-click to
-evolve it, right-click to dismiss it.";
+evolve it, right-click to dismiss it.
+
+Characters also say whatever your scripts in ~/.config/amormon/scripts print; see
+docs/SCRIPTS.md. Tips of your own, one per line, go in ~/.config/amormon/tips.txt.";
 
 const CREDITS: &str = "\
 Amormon is free software under the GNU GPL, version 3 or later.
@@ -84,6 +94,8 @@ struct Opts {
     evolve: bool,
     no_fight: bool,
     quiet: bool,
+    no_tips: bool,
+    no_scripts: bool,
     click_through: bool,
     verbose: bool,
     backend: String,
@@ -102,6 +114,8 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Option<Opts>, Bo
             "-s" | "--scale" => o.scale = Some(number(8)?),
             "-e" | "--evolve" => o.evolve = true,
             "--no-fight" => o.no_fight = true,
+            "--no-tips" => o.no_tips = true,
+            "--no-scripts" => o.no_scripts = true,
             "-q" | "--quiet" => o.quiet = true,
             "--click-through" => o.click_through = true,
             "-v" | "--verbose" => o.verbose = true,
@@ -127,9 +141,14 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Option<Opts>, Bo
                 say!("{}\n{}", "-".repeat(72), sprite::thanks(&packs));
                 return Ok(None);
             }
+            "--say" => {
+                let text = args.next().filter(|t| !t.trim().is_empty()).ok_or("--say needs some text")?;
+                kwin::tell_running("Say", Some(&text)).map_err(|e| format!("could not reach a running amormon: {e}"))?;
+                return Ok(None);
+            }
             "--quit" | "--evolve-now" => {
                 let what = if a == "--quit" { "Quit" } else { "Evolve" };
-                kwin::tell_running(what).map_err(|e| format!("could not reach a running amormon: {e}"))?;
+                kwin::tell_running(what, None).map_err(|e| format!("could not reach a running amormon: {e}"))?;
                 return Ok(None);
             }
             "-h" | "--help" => {
@@ -190,7 +209,9 @@ struct App {
     world: World,
     drag: Option<Drag>,
     fights: Vec<Fight>,
-    tips: Vec<&'static str>,
+    tips: Vec<String>,
+    /// Messages from scripts and `--say` waiting for a free character.
+    news: VecDeque<String>,
 }
 
 impl App {
@@ -265,13 +286,47 @@ impl App {
             None => self.x.overlay()?,
         };
         self.x.draw(&mut window, &img)?;
-        self.actors[i].bubble = Some((window, img, BUBBLE_SECS));
+        self.actors[i].bubble = Some((window, img, BUBBLE_SECS.max(2.5 + 0.07 * text.len() as f32)));
         Ok(())
     }
 
     fn say_tip(&mut self, i: usize) -> Result<(), Box<dyn Error>> {
-        let tip = self.tips[self.rng.below(self.tips.len())];
-        self.say(i, tip)
+        if self.opts.no_tips || self.tips.is_empty() {
+            return Ok(());
+        }
+        let tip = self.tips[self.rng.below(self.tips.len())].clone();
+        self.say(i, &tip)
+    }
+
+    /// Give the next waiting message to a character who is free to say it.
+    fn announce(&mut self) -> Result<(), Box<dyn Error>> {
+        let Some(message) = self.news.front() else { return Ok(()) };
+        let (who, text) = script::address(message);
+        let is_called = |a: &Actor| who.is_none_or(|w| a.art.name.eq_ignore_ascii_case(w) || self.packs[a.pack].in_group(&a.art.name, w));
+        // If the one asked for is not here, anybody will do.
+        let anybody = !self.actors.iter().any(is_called);
+        let free: Vec<usize> = (0..self.actors.len())
+            .filter(|&i| {
+                let a = &self.actors[i];
+                (anybody || is_called(a))
+                    && a.bubble.is_none()
+                    && a.pet.settled()
+                    && !a.growth.busy()
+                    && !matches!(a.pet.act, Anim::Attack | Anim::Held)
+                    && !self.world.is_fullscreen_at(a.pet.x, a.pet.y - a.pet.height / 2.0)
+            })
+            .collect();
+        if free.is_empty() {
+            return Ok(());
+        }
+        let text = text.to_owned();
+        self.news.pop_front();
+        let i = free[self.rng.below(free.len())];
+        if self.opts.verbose {
+            eprintln!("{} says: {text}", self.actors[i].art.name);
+        }
+        self.actors[i].pet.poke(); // stop and turn to the audience
+        self.say(i, &text)
     }
 
     /// Schedule an evolution for pet `i`, if it has anything left to become.
@@ -444,6 +499,7 @@ impl App {
             }
         }
         self.fight(dt)?;
+        self.announce()?;
         for i in 0..self.actors.len() {
             self.show(i, dt)?;
         }
@@ -607,6 +663,14 @@ impl App {
             while let Some(msg) = next {
                 match msg {
                     Msg::Quit => return Ok(()),
+                    Msg::Say(text) if !self.opts.quiet => {
+                        // A chatterbox must not bury everything else: old news goes first.
+                        if self.news.len() >= MAX_NEWS {
+                            self.news.pop_front();
+                        }
+                        self.news.push_back(text);
+                    }
+                    Msg::Say(_) => {}
                     Msg::Evolve => (0..self.actors.len()).for_each(|i| self.urge(i)),
                     Msg::Kwin(r) => report = Some(r),
                     Msg::X(Event::PropertyNotify(_) | Event::ConfigureNotify(_)) => stale = track_x11,
@@ -704,6 +768,7 @@ fn real_main() -> Result<(), Box<dyn Error>> {
         eprintln!("backend: {}, {world:#?}", if using_kwin { "kwin" } else { "x11" });
     }
 
+    let script_tx = tx.clone();
     let conn = x.conn.clone();
     std::thread::spawn(move || {
         while let Ok(ev) = conn.wait_for_event() {
@@ -713,6 +778,14 @@ fn real_main() -> Result<(), Box<dyn Error>> {
         }
         let _ = tx.send(Msg::Quit); // the display went away
     });
+
+    let config = script::config_dir();
+    let own_tips = config.as_ref().and_then(|d| std::fs::read_to_string(d.join("tips.txt")).ok());
+    let tips = own_tips.as_deref().unwrap_or(include_str!("../assets/tips.txt"));
+    let tips = tips.lines().map(script::clean).filter(|l| !l.is_empty()).collect();
+    let _scripts = config
+        .filter(|_| !opts.no_scripts && !opts.quiet)
+        .map(|d| script::Scripts::start(&d.join("scripts"), &script_tx, opts.verbose));
 
     let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos() as u64;
     let mut app = App {
@@ -725,7 +798,8 @@ fn real_main() -> Result<(), Box<dyn Error>> {
         world,
         drag: None,
         fights: Vec::new(),
-        tips: include_str!("../assets/tips.txt").lines().filter(|l| !l.is_empty()).collect(),
+        tips,
+        news: VecDeque::new(),
     };
     app.spawn()?;
     app.run(rx, !using_kwin)?;

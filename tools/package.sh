@@ -13,8 +13,8 @@ cargo build --release --locked --target "$target"
 rm -rf "target/dist/$name"
 mkdir -p "target/dist/$name"
 cp "target/$target/release/amormon" LICENSE README.md assets/amormon.desktop "target/dist/$name/"
-# The licences and artists of the characters built into the program.
-for file in docs/PACKS.md assets/packs/*/README.md assets/packs/*/CREDITS.csv assets/packs/*/COPYING*; do
+# The guides and example scripts, and the licences and artists of the built-in characters.
+for file in docs/*.md examples/scripts/* assets/packs/*/README.md assets/packs/*/CREDITS.csv assets/packs/*/COPYING*; do
     mkdir -p "target/dist/$name/$(dirname "$file")"
     cp "$file" "target/dist/$name/$file"
 done

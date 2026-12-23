@@ -27,6 +27,10 @@ impl Service {
     fn evolve(&self) {
         let _ = self.tx.send(Msg::Evolve);
     }
+    /// Have a character say something; start with "@name " to choose who.
+    fn say(&self, text: &str) {
+        let _ = self.tx.send(Msg::Say(crate::script::clean(text)));
+    }
     fn quit(&self) {
         let _ = self.tx.send(Msg::Quit);
     }
@@ -142,9 +146,13 @@ impl Drop for Bus {
     }
 }
 
-/// Send "Quit" or "Evolve" to a running instance.
-pub fn tell_running(what: &str) -> Result<(), Box<dyn Error>> {
-    Connection::session()?.call_method(Some(SERVICE), "/", Some(SERVICE), what, &())?;
+/// Send "Quit", "Evolve" or, with its text, "Say" to a running instance.
+pub fn tell_running(what: &str, text: Option<&str>) -> Result<(), Box<dyn Error>> {
+    let bus = Connection::session()?;
+    match text {
+        Some(t) => bus.call_method(Some(SERVICE), "/", Some(SERVICE), what, &(t,))?,
+        None => bus.call_method(Some(SERVICE), "/", Some(SERVICE), what, &())?,
+    };
     Ok(())
 }
 

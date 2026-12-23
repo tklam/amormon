@@ -91,6 +91,18 @@ titles or contents, and unloads it on exit. The characters are drawn through XWa
 Maximised windows leave no room to stand, so characters keep to the bottom of the
 screen there, and they hide behind fullscreen windows.
 
+## Your own words
+
+The characters can say whatever your scripts print, such as news headlines or new mail:
+
+```sh
+mkdir -p ~/.config/amormon/scripts
+cp examples/scripts/news.30m.py ~/.config/amormon/scripts/
+amormon --say "@goblin Dinner is ready"    # or tell a running amormon directly
+```
+
+See [docs/SCRIPTS.md](docs/SCRIPTS.md).
+
 ## Characters
 
 You can add your own: see [docs/PACKS.md](docs/PACKS.md).

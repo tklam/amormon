@@ -15,6 +15,7 @@ dependencies = [
  "ctrlc",
  "font8x8",
  "include_dir",
+ "nix",
  "png",
  "serde",
  "toml",
