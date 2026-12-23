@@ -1,0 +1,45 @@
+name = "espers"
+title = "Espers, amormon's own students with powers"
+license = "GPL-3.0-or-later"
+credits = "README.md"
+source = "https://github.com/tklam/amormon (tools/draw_espers.py)"
+
+[[character]]
+name = "volt"
+category = "Espers"
+speed = 58
+[character.anims]
+walk   = { frames = "volt/run{1..8}.png", ms = 80 }
+stand  = { frames = "volt/stand{1..6}.png", ms = 300 }
+idle   = { frames = "volt/idle{1..6}.png", ms = 180 }
+sleep  = { frames = "volt/sleep{1..4}.png", ms = 600 }
+held   = { frames = "volt/held{1..2}.png", ms = 180 }
+attack = { frames = "volt/attack{1..7}.png", ms = 110 }
+
+[[character]]
+name = "blink"
+category = "Espers"
+teleports = true
+speed = 62
+[character.anims]
+walk   = { frames = "blink/run{1..8}.png", ms = 75 }
+stand  = { frames = "blink/stand{1..6}.png", ms = 300 }
+idle   = { frames = "blink/idle{1..6}.png", ms = 200 }
+sleep  = { frames = "blink/sleep{1..4}.png", ms = 600 }
+held   = { frames = "blink/held{1..2}.png", ms = 180 }
+attack = { frames = "blink/attack{1..8}.png", ms = 95 }
+blink  = { frames = "blink/blink{1..8}.png", ms = 100 }
+
+[[character]]
+name = "gale"
+category = "Espers"
+flies = true
+speed = 56
+[character.anims]
+walk   = { frames = "gale/run{1..8}.png", ms = 82 }
+stand  = { frames = "gale/stand{1..6}.png", ms = 300 }
+idle   = { frames = "gale/idle{1..6}.png", ms = 200 }
+sleep  = { frames = "gale/sleep{1..4}.png", ms = 600 }
+held   = { frames = "gale/held{1..2}.png", ms = 180 }
+attack = { frames = "gale/attack{1..7}.png", ms = 110 }
+fly    = { frames = "gale/fly{1..4}.png", ms = 130 }

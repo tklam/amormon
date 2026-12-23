@@ -14,6 +14,8 @@ now and then offer advice. The cast:
 - **Animals**: cat, fox and rabbit.
 - **Birds**, who fly from window to window: a blue Pacific parrotlet, a bluebird and
   a blackbird. The kiwi walks.
+- **Espers**: Volt, Blink and Gale, academy students with powers over lightning, space
+  and wind. Original characters in an anime style, drawn for this project.
 - **[Tuxemon](https://www.tuxemon.org/)**: thirteen monsters, some of which evolve.
 
 ## Install
@@ -114,6 +116,7 @@ and licence:
 
 - **Critters** are CC0, except the parrotlet, which is GPL-3.0-or-later like the program.
   See [assets/packs/critters/README.md](assets/packs/critters/README.md).
+- **Espers** are GPL-3.0-or-later like the program.
 - **Tuxemon** monsters are CC BY-SA 4.0, with credits in
   [assets/packs/tuxemon/CREDITS.csv](assets/packs/tuxemon/CREDITS.csv).
 

@@ -237,7 +237,7 @@ impl App {
                 eprintln!("{name}: window {:#x}", window.win);
             }
             self.actors.push(Actor {
-                pet: Pet::new(x, screen.y, art.speed * k, art.body as f32 * k, art.flies),
+                pet: Pet::new(x, screen.y, art.speed * k, art.body as f32 * k, art.travel),
                 art,
                 pack,
                 team,
@@ -307,7 +307,7 @@ impl App {
                 eprintln!("{} evolved into {next}", a.art.name);
             }
             let k = self.scale as f32;
-            a.pet.reshape(art.speed * k, art.body as f32 * k, art.flies);
+            a.pet.reshape(art.speed * k, art.body as f32 * k, art.travel);
             a.art = art;
             a.cache.clear();
             a.look = None;

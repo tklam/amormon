@@ -19,6 +19,7 @@ name = "cat"
 speed = 50                    # pixels per second at scale 1
 category = "Animals"          # optional: heading in --help and --list (default "Other")
 flies = false                 # optional: true for birds, who fly instead of leaping and falling
+teleports = false             # optional: true to vanish and reappear instead of leaping
 evolves = ["lion"]            # optional: what it can turn into; one is picked at random
 strip_colors = ["283028"]     # optional: solid colours to remove, e.g. a painted shadow
 [character.anims]
@@ -41,6 +42,7 @@ stand = { frames = "lion.png", ms = 1000 }
 | `sleep`   | no     | napping (without it, a "Zzz..." bubble)     |
 | `held`    | no     | dragged by the mouse, falling, or parrying  |
 | `fly`     | birds  | flying to another window, or fluttering down |
+| `blink`   | teleporters | vanishing, then appearing: 0.8 seconds in all |
 | `attack`  | no     | striking in a fight (all lunge forward too) |
 
 - Draw characters **facing right** and upright. They are mirrored and rotated for you.

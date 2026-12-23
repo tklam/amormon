@@ -1,6 +1,6 @@
 //! Character packs: loading, recolouring and orienting sprites.
 
-use crate::pet::Anim;
+use crate::pet::{Anim, Travel};
 use crate::world::Edge;
 use include_dir::{include_dir, Dir};
 use serde::Deserialize;
@@ -93,6 +93,9 @@ struct CharacterDef {
     /// Flies between windows and flutters down, instead of leaping and falling.
     #[serde(default)]
     flies: bool,
+    /// Vanishes and reappears, instead of leaping.
+    #[serde(default)]
+    teleports: bool,
     /// Forms this character can turn into; one is picked at random.
     #[serde(default)]
     evolves: Vec<String>,
@@ -314,6 +317,7 @@ Licence: {}
                 "held" => Anim::Held,
                 "attack" => Anim::Attack,
                 "fly" => Anim::Fly,
+                "blink" => Anim::Blink,
                 other => return Err(format!("{name}: unknown animation '{other}'").into()),
             };
             let mut frames = Vec::new();
@@ -340,7 +344,13 @@ Licence: {}
         if !raw.contains_key(&Anim::Walk) || !raw.contains_key(&Anim::Stand) {
             return Err(format!("{name}: needs at least 'walk' and 'stand' animations").into());
         }
-        Ok(Character::new(name, def.speed, def.flies, raw))
+        let travel = match (def.flies, def.teleports) {
+            (true, true) => return Err(format!("{name}: cannot both fly and teleport").into()),
+            (true, false) => Travel::Fly,
+            (false, true) => Travel::Teleport,
+            (false, false) => Travel::Leap,
+        };
+        Ok(Character::new(name, def.speed, travel, raw))
     }
 }
 
@@ -411,7 +421,7 @@ fn recolor(p: u32, team: u32) -> u32 {
 pub struct Character {
     pub name: String,
     pub speed: f32,
-    pub flies: bool,
+    pub travel: Travel,
     /// How tall it stands, not counting raised axes.
     pub body: usize,
     anims: HashMap<Anim, (Vec<Image>, u32)>,
@@ -419,7 +429,7 @@ pub struct Character {
 
 impl Character {
     /// Crop every frame to one box with the feet centred on its bottom edge.
-    fn new(name: &str, speed: f32, flies: bool, raw: HashMap<Anim, (Vec<Image>, u32)>) -> Self {
+    fn new(name: &str, speed: f32, travel: Travel, raw: HashMap<Anim, (Vec<Image>, u32)>) -> Self {
         let solid = |img: &Image, x: usize, y: usize| img.px[y * img.w + x] >> 24 > 127;
         // The ground line is shared by an animation, so a run cycle keeps its bounce.
         let mut floors = HashMap::new();
@@ -454,7 +464,7 @@ impl Character {
             .iter()
             .map(|(a, (frames, ms))| (*a, (frames.iter().map(|f| crop(f, floors[a])).collect(), *ms)))
             .collect();
-        Character { name: name.into(), speed, flies, body, anims }
+        Character { name: name.into(), speed, travel, body, anims }
     }
 
     /// Which picture to show: the animation that will really play, and the frame in it.
@@ -528,10 +538,11 @@ mod tests {
     #[test]
     fn every_builtin_character_loads_and_stands_on_its_feet() {
         let packs: Vec<Pack> = load_packs().into_iter().filter(|p| matches!(p.source, Source::Builtin(_))).collect();
-        assert_eq!(packs.len(), 3);
+        assert_eq!(packs.len(), 4);
         for (pack, name) in packs.iter().flat_map(|p| p.characters().map(move |c| (p, c))) {
             let c = pack.load(name, TEAM_COLORS[0]).unwrap();
-            assert!(!c.flies || c.anims.contains_key(&Anim::Fly), "{name} has no wings");
+            assert!(c.travel != Travel::Fly || c.anims.contains_key(&Anim::Fly), "{name} has no wings");
+            assert!(c.travel != Travel::Teleport || c.anims.contains_key(&Anim::Blink), "{name} cannot vanish");
             assert!((16..=90).contains(&c.body), "{name} is {} tall", c.body);
             for (anim, (frames, _)) in &c.anims {
                 let foot = |f: &Image| f.px[(f.h - 1) * f.w..].iter().any(|p| p >> 24 == 255);

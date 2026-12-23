@@ -47,7 +47,22 @@ pub enum Anim {
     Held,
     Attack,
     Fly,
+    Blink,
 }
+
+/// How a pet crosses the gap between two windows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Travel {
+    #[default]
+    Leap,
+    /// Flies over, and flutters down instead of falling.
+    Fly,
+    /// Vanishes here and appears there.
+    Teleport,
+}
+
+/// Seconds for a teleport: half to vanish, half to appear.
+pub const TELEPORT: f32 = 0.8;
 
 const GRAVITY: f32 = 1500.0;
 const MAX_FALL: f32 = 950.0;
@@ -66,15 +81,14 @@ pub struct Pet {
     pub anim_time: f32,
     speed: f32,
     pub height: f32,
-    /// Birds fly where others leap and fall.
-    flies: bool,
+    travel: Travel,
     /// Set when the user switches window: go and see.
     curious: bool,
     last_active: Option<u64>,
 }
 
 impl Pet {
-    pub fn new(x: f32, y: f32, speed: f32, height: f32, flies: bool) -> Self {
+    pub fn new(x: f32, y: f32, speed: f32, height: f32, travel: Travel) -> Self {
         Pet {
             x,
             y,
@@ -85,7 +99,7 @@ impl Pet {
             anim_time: 0.0,
             speed,
             height,
-            flies,
+            travel,
             curious: true,
             last_active: None,
         }
@@ -101,7 +115,8 @@ impl Pet {
     pub fn anim(&self) -> Anim {
         match self.state {
             State::Border { .. } | State::Ground => self.act,
-            State::Leap { .. } | State::Fall { .. } if self.flies => Anim::Fly,
+            State::Leap { .. } | State::Fall { .. } if self.travel == Travel::Fly => Anim::Fly,
+            State::Leap { .. } if self.travel == Travel::Teleport => Anim::Blink,
             State::Leap { .. } => Anim::Walk,
             State::Fall { .. } | State::Held { .. } => Anim::Held,
         }
@@ -141,8 +156,8 @@ impl Pet {
     }
 
     /// Take on a new body.
-    pub fn reshape(&mut self, speed: f32, height: f32, flies: bool) {
-        (self.speed, self.height, self.flies) = (speed, height, flies);
+    pub fn reshape(&mut self, speed: f32, height: f32, travel: Travel) {
+        (self.speed, self.height, self.travel) = (speed, height, travel);
     }
 
     pub fn settled(&self) -> bool {
@@ -216,7 +231,8 @@ impl Pet {
     }
 
     fn fall(&mut self, world: &World, vx: f32, vy: f32, dt: f32, rng: &mut Rng) {
-        let vy = if self.flies {
+        let flies = self.travel == Travel::Fly;
+        let vy = if flies {
             // Beat the wings: ease towards a gentle descent, however it was thrown.
             vy + (FLUTTER - vy) * (4.0 * dt).min(1.0)
         } else {
@@ -269,12 +285,18 @@ impl Pet {
             return;
         }
         let k = t / dur;
+        if self.travel == Travel::Teleport {
+            (self.x, self.y) = if k < 0.5 { from } else { to };
+            self.state = State::Leap { from, win, s, t, dur };
+            return;
+        }
+        let flies = self.travel == Travel::Fly;
         let arc = 60.0 + 0.15 * ((to.0 - from.0).powi(2) + (to.1 - from.1).powi(2)).sqrt();
         // Birds set off and arrive gently, and bob along on the way.
-        let along = if self.flies { k * k * (3.0 - 2.0 * k) } else { k };
+        let along = if flies { k * k * (3.0 - 2.0 * k) } else { k };
         self.x = from.0 + (to.0 - from.0) * along;
         self.y = from.1 + (to.1 - from.1) * along - 4.0 * arc * k * (1.0 - k);
-        if self.flies {
+        if flies {
             self.y += (t * 5.0).sin() * 10.0 * (4.0 * k * (1.0 - k));
         }
         if (self.x - old.0).abs() > 0.5 {
@@ -374,14 +396,19 @@ impl Pet {
             Some((_, Edge::Top)) => 0.05,
             _ => 0.0,
         };
-        let leap = if self.flies { leap + 0.2 } else { leap };
+        let leap = if self.travel == Travel::Leap { leap } else { leap + 0.2 };
         self.curious = false;
         if rng.chance(leap)
             && let Some((win, s)) = self.pick_target(world, here, rng) {
                 let to = Edge::Top.point(&world.windows[world.find(win).unwrap()].rect, s);
                 let d = ((to.0 - self.x).powi(2) + (to.1 - self.y).powi(2)).sqrt();
                 let from = (self.x, self.y);
-                let dur = if self.flies { (d / 260.0).clamp(1.2, 6.0) } else { (d / 700.0).clamp(0.55, 1.5) };
+                let dur = match self.travel {
+                    Travel::Fly => (d / 260.0).clamp(1.2, 6.0),
+                    Travel::Leap => (d / 700.0).clamp(0.55, 1.5),
+                    Travel::Teleport => TELEPORT,
+                };
+                self.anim_time = 0.0;
                 self.state = State::Leap { from, win, s, t: 0.0, dur };
                 return;
             }
@@ -412,7 +439,7 @@ mod tests {
     const DT: f32 = 0.033;
 
     fn standing(win: u64, edge: Edge, s: f32) -> Pet {
-        let mut p = Pet::new(0.0, 0.0, 60.0, 40.0, false);
+        let mut p = Pet::new(0.0, 0.0, 60.0, 40.0, Travel::Leap);
         p.state = State::Border { win, edge, s };
         p.act = Anim::Stand;
         p.act_left = 1e9;
@@ -424,7 +451,7 @@ mod tests {
     fn falls_onto_a_window_then_the_ground() {
         let w = world(vec![win(1, 100.0, 300.0, 400.0, 200.0)]);
         let mut rng = Rng::new(7);
-        let mut p = Pet::new(200.0, 0.0, 60.0, 40.0, false);
+        let mut p = Pet::new(200.0, 0.0, 60.0, 40.0, Travel::Leap);
         while matches!(p.state, State::Fall { .. }) {
             p.update(&w, DT, &mut rng);
         }
@@ -459,7 +486,7 @@ mod tests {
     fn a_leap_follows_its_target_and_survives_losing_it() {
         let mut rng = Rng::new(7);
         let start = State::Leap { from: (50.0, 760.0), win: 1, s: 100.0, t: 0.0, dur: 1.0 };
-        let mut p = Pet::new(50.0, 760.0, 60.0, 40.0, false);
+        let mut p = Pet::new(50.0, 760.0, 60.0, 40.0, Travel::Leap);
         p.state = start;
         for i in 0..40 {
             p.update(&world(vec![win(1, 100.0 + i as f32, 300.0, 400.0, 200.0)]), DT, &mut rng);
@@ -473,7 +500,7 @@ mod tests {
     #[test]
     fn birds_flutter_down_however_hard_they_are_thrown() {
         let mut rng = Rng::new(7);
-        let mut p = Pet::new(500.0, 100.0, 60.0, 40.0, true);
+        let mut p = Pet::new(500.0, 100.0, 60.0, 40.0, Travel::Fly);
         p.state = State::Fall { vx: 0.0, vy: 900.0 };
         for _ in 0..60 {
             p.update(&world(vec![]), DT, &mut rng);
@@ -481,6 +508,19 @@ mod tests {
         assert_eq!(p.anim(), Anim::Fly);
         let State::Fall { vy, .. } = p.state else { panic!("landed too soon") };
         assert!((vy - FLUTTER).abs() < 5.0);
+    }
+
+    #[test]
+    fn a_teleport_is_never_seen_in_between() {
+        let mut rng = Rng::new(7);
+        let w = world(vec![win(1, 500.0, 300.0, 400.0, 200.0)]);
+        let mut p = Pet::new(50.0, 760.0, 60.0, 40.0, Travel::Teleport);
+        p.state = State::Leap { from: (50.0, 760.0), win: 1, s: 100.0, t: 0.0, dur: TELEPORT };
+        while matches!(p.state, State::Leap { .. }) {
+            p.update(&w, DT, &mut rng);
+            assert!([(50.0, 760.0), (600.0, 300.0)].contains(&(p.x, p.y)));
+        }
+        assert_eq!((p.x, p.y), (600.0, 300.0));
     }
 
     #[test]
@@ -507,7 +547,7 @@ mod tests {
     fn long_random_life_is_sane() {
         for seed in 1..20 {
             let mut rng = Rng::new(seed * 7919);
-            let mut p = Pet::new(500.0, 0.0, 70.0, 40.0, seed % 2 == 0);
+            let mut p = Pet::new(500.0, 0.0, 70.0, 40.0, [Travel::Leap, Travel::Fly, Travel::Teleport][seed as usize % 3]);
             let mut seen = std::collections::HashSet::new();
             let mut w = world(vec![win(1, 100.0, 300.0, 300.0, 200.0), win(2, 350.0, 200.0, 400.0, 300.0)]);
             for step in 0..100_000 {
