@@ -1,0 +1,124 @@
+# Amormon
+
+**A**musing **M**isuse **O**f **R**eused **Mon**sters.
+
+Tiny characters that wander around your window borders, in the spirit of KDE's
+old AMOR ("Amusing Misuse Of Resources"). Written in Rust.
+
+They walk all the way round a window, upside down included, leap to the window you
+are working in, ride along when you move it, fall off when it closes, doze, and
+now and then offer advice. The cast:
+
+- **[The Battle for Wesnoth](https://www.wesnoth.org/)**: dwarf, elf, saurian,
+  skeleton, goblin and horseman, who can all evolve into mightier forms.
+- **Animals**: cat, fox and rabbit.
+- **Birds**, who fly from window to window: a blue Pacific parrotlet, a bluebird and
+  a blackbird. The kiwi walks.
+- **[Tuxemon](https://www.tuxemon.org/)**: thirteen monsters, some of which evolve.
+
+## Install
+
+Download the archive for your computer from this repository's Releases page, unpack it
+and run `./amormon`. The program is a single file that needs nothing else installed.
+
+Or build it yourself, with Rust 1.88 or newer:
+
+```sh
+cargo install --path .
+amormon                    # two random characters
+amormon goblin goblin elf  # these ones
+amormon birds parrotlet    # one of each bird, and another parrotlet
+amormon -n 3 wesnoth       # three random ones from a group
+amormon all                # everybody
+amormon --evolve           # they gain experience and evolve
+amormon --quit             # send them home
+```
+
+To start it with your session, copy `assets/amormon.desktop` to
+`~/.config/autostart/`. See `amormon --help` for all options.
+
+| Mouse       |                                    |
+|-------------|------------------------------------|
+| Drag        | pick a character up; let go to throw |
+| Click       | get a word of wisdom               |
+| Middle click | evolve it on the spot             |
+| Right click | dismiss it                         |
+
+## Evolution
+
+Not everyone evolves; `amormon --list` shows who does. With `--evolve`, characters earn experience by walking, leaping, surviving falls
+and being clicked. When they have enough, they flash white and turn into their next
+form, keeping their colours. The first evolution takes some minutes, the next longer.
+
+```
+dwarf    > steelclad > lord
+elf      > captain > marshal, or hero > champion
+saurian  > ambusher > flanker
+skeleton > revenant > draug
+goblin   > impaler, or rouser
+horseman > knight > paladin, or grand-knight
+
+tweesher > heronquak > eaglace
+elofly   > elowind > elostorm
+hatchling > birdling
+agnite   > agnidon > agnigon
+```
+
+Without waiting: middle-click a character, or run `amormon --evolve-now` to evolve
+everyone in a running amormon (this needs a D-Bus session). Evolved forms can also
+be started by name, such as `amormon draug`.
+
+## Fights
+
+When two characters meet on the same ledge, they sometimes (4 times in 10) trade
+blows until the loser is knocked off. Nobody is hurt, and more evolved forms have
+better odds. With `--evolve`, fights earn experience, most of all for the winner.
+Use `--no-fight` to keep the peace.
+
+## Where it works
+
+| Desktop                   | Windows it can climb          |
+|---------------------------|-------------------------------|
+| KDE Plasma 6, Wayland     | all                           |
+| X11, any EWMH window manager | all                        |
+| Other Wayland desktops    | XWayland windows only         |
+
+Wayland does not let programs see each other's windows. On Plasma, amormon loads
+a small script into KWin (`src/kwin.js`) that reports window positions, never
+titles or contents, and unloads it on exit. The characters are drawn through XWayland.
+Maximised windows leave no room to stand, so characters keep to the bottom of the
+screen there, and they hide behind fullscreen windows.
+
+## Characters
+
+You can add your own: see [docs/PACKS.md](docs/PACKS.md).
+
+## Making a release
+
+GitHub Actions tests every push (`ci.yml`) and builds releases (`release.yml`). Set the
+version in `Cargo.toml`, run `cargo check` to update `Cargo.lock`, commit, then:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+A few minutes later the x86_64 and ARM builds appear on the Releases page.
+
+## Licence
+
+The program is licensed under the GNU GPL version 3 or later (`LICENSE`).
+
+The art comes under its own licences. `amormon --credits` prints every source, artist
+and licence:
+
+- **Critters** are CC0, except the parrotlet, which is GPL-3.0-or-later like the program.
+  See [assets/packs/critters/README.md](assets/packs/critters/README.md).
+- **Tuxemon** monsters are CC BY-SA 4.0, with credits in
+  [assets/packs/tuxemon/CREDITS.csv](assets/packs/tuxemon/CREDITS.csv).
+
+The Wesnoth sprites are under the GNU GPL version 2 or later, © their artists,
+who are credited file by file in
+[assets/packs/wesnoth/CREDITS.csv](assets/packs/wesnoth/CREDITS.csv).
+These works are named only to credit them. This project is not affiliated with or
+endorsed by the Battle for Wesnoth, Tuxemon or KDE projects.

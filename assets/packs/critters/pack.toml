@@ -1,0 +1,80 @@
+name = "critters"
+title = "OpenGameArt artists, and an original parrotlet"
+license = "CC0-1.0; the parrotlet GPL-3.0-or-later"
+credits = "README.md"
+thanks = ["Julie Damsgaard (Spring Spring)", "rmazanek", "ScratchIO", "Shepardskin"]
+source = "https://opengameart.org/ (each page is listed in README.md)"
+
+[[character]]
+name = "cat"
+category = "Animals"
+speed = 48
+[character.anims]
+walk   = { frames = "cat/walk{1..6}.png", ms = 110 }
+stand  = { frames = "cat/pose{1..3}.png", ms = 350 }
+idle   = { frames = "cat/pose4.png", ms = 1000 }
+attack = { frames = "cat/run{1..6}.png", ms = 90 }
+held   = { frames = "cat/pose5.png", ms = 1000 }
+
+[[character]]
+name = "fox"
+category = "Animals"
+speed = 60
+[character.anims]
+walk   = { frames = "fox/walk{1..8}.png", ms = 90 }
+stand  = { frames = "fox/stand{1..6}.png", ms = 180 }
+attack = { frames = "fox/pounce{1..6}.png", ms = 90 }
+
+[[character]]
+name = "rabbit"
+category = "Animals"
+speed = 58
+[character.anims]
+walk  = { frames = "rabbit/hop{1..10}.png", ms = 80 }
+stand = { frames = "rabbit/graze1.png", ms = 1000 }
+idle  = { frames = "rabbit/graze{1..10}.png", ms = 170 }
+
+[[character]]
+name = "parrotlet"
+category = "Birds"
+flies = true
+speed = 34
+[character.anims]
+walk   = { frames = "parrotlet/walk{1..4}.png", ms = 120 }
+stand  = { frames = "parrotlet/stand{1..6}.png", ms = 320 }
+idle   = { frames = "parrotlet/idle{1..10}.png", ms = 260 }
+sleep  = { frames = "parrotlet/sleep{1..4}.png", ms = 500 }
+fly    = { frames = "parrotlet/fly{1..6}.png", ms = 45 }
+attack = { frames = "parrotlet/peck{1..4}.png", ms = 130 }
+
+[[character]]
+name = "bluebird"
+category = "Birds"
+flies = true
+speed = 42
+[character.anims]
+walk   = { frames = "bluebird/hop{1..6}.png", ms = 90 }
+stand  = { frames = "bluebird/stand{1..8}.png", ms = 170 }
+idle   = { frames = "bluebird/look{1..9}.png", ms = 170 }
+fly    = { frames = "bluebird/fly{1..9}.png", ms = 60 }
+attack = { frames = "bluebird/peck{1..8}.png", ms = 90 }
+held   = { frames = "bluebird/startled{1..2}.png", ms = 140 }
+
+[[character]]
+name = "blackbird"
+category = "Birds"
+flies = true
+speed = 40
+[character.anims]
+walk  = { frames = "blackbird/fly2.png", ms = 75, hop = 5 }
+stand = { frames = "blackbird/fly2.png", ms = 1000 }
+fly   = { frames = "blackbird/fly{1..5}.png", ms = 70 }
+held  = { frames = "blackbird/fly6.png", ms = 1000 }
+
+[[character]]
+name = "kiwi"               # a bird, but not one to fly
+category = "Birds"
+speed = 40
+[character.anims]
+walk  = { frames = "kiwi/walk{1..4}.png", ms = 120 }
+stand = { frames = "kiwi/stand1.png", ms = 1000 }

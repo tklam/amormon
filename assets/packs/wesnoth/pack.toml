@@ -1,0 +1,220 @@
+# Character pack for amormon. The format is documented in docs/PACKS.md.
+name = "wesnoth"
+title = "The Battle for Wesnoth"
+license = "GPL-2.0-or-later"
+credits = "CREDITS.csv"
+thanks = ["Ben Wenzel (artisticdude)", "blarumyrran", "doofus-01", "EELuminatus", "Erkki Lonkainen (Eternal)", "Lari Nieminen (zookeeper)", "Marcus Rosén (sleepwalker)", "Maximiliano Buis (redeth)", "MJ (czyzby)", "Picka79", "Richard Kettering (Jetrel)", "Vincent Langner (Vyncyn)", "the Wesnoth artists whose names were not recorded"]
+source = "https://github.com/wesnoth/wesnoth (commit 958d1d3290427b667025305ee04a0e80bf98844a)"
+# Wesnoth sprites carry a translucent ground shadow and magenta team-colour markers.
+strip_translucent = true
+team_color = true
+
+[[character]]
+name = "dwarf"
+category = "Dwarves"
+evolves = ["steelclad"]
+speed = 46
+[character.anims]
+walk  = { frames = "dwarves/fighter-se-run{1..10}.png", ms = 85 }
+stand = { frames = "dwarves/fighter-se-bob{1..6}.png", ms = 170 }
+attack = { frames = "dwarves/fighter-se-axe{1..9}.png", ms = 75 }
+held  = { frames = "dwarves/fighter-se-defend{1..2}.png", ms = 220 }
+
+[[character]]
+name = "elf"
+category = "Elves"
+evolves = ["captain", "hero"]
+speed = 62
+[character.anims]
+walk  = { frames = "elves-wood/fighter/fighter-se-run{1..10}.png", ms = 80 }
+stand = { frames = "elves-wood/fighter/fighter.png", ms = 1000 }
+attack = { frames = "elves-wood/fighter/fighter-bow-attack{1..4}.png", ms = 170 }
+idle  = { frames = "elves-wood/fighter-idle-{1..12}.png", ms = 150 }
+
+[[character]]
+name = "saurian"
+category = "Saurians"
+evolves = ["ambusher"]
+speed = 70
+[character.anims]
+walk  = { frames = "saurians/skirmisher/skirmisher-se-run{1..12}.png", ms = 65 }
+stand = { frames = "saurians/skirmisher/skirmisher-se-bob{1..6}.png", ms = 170 }
+attack = { frames = "saurians/skirmisher/skirmisher-se-melee{1..10}.png", ms = 65 }
+idle  = { frames = "saurians/skirmisher/skirmisher-idle-{1..13}.png", ms = 150 }
+held  = { frames = "saurians/skirmisher/skirmisher-se-defend{1..2}.png", ms = 220 }
+
+[[character]]
+name = "skeleton"
+category = "Undead"
+evolves = ["revenant"]
+speed = 44
+strip_colors = ["283028"] # the run frames have a solid shadow
+[character.anims]
+walk  = { frames = "undead-skeletal/skeleton/skeleton-se-run{1..12}.png", ms = 85 }
+stand = { frames = "undead-skeletal/skeleton/skeleton-se-bob{1..8}.png", ms = 160 }
+attack = { frames = "undead-skeletal/skeleton/skeleton-se-melee{1..10}.png", ms = 70 }
+held  = { frames = "undead-skeletal/skeleton/skeleton-se-defend{1..2}.png", ms = 220 }
+
+[[character]]
+name = "goblin"
+category = "Goblins"
+evolves = ["impaler", "rouser"]
+speed = 50
+[character.anims]
+walk  = { frames = "goblins/spearman-se-run{1..9}.png", ms = 75 }
+stand = { frames = "goblins/spearman.png", ms = 1000 }
+attack = { frames = "goblins/spearman-attack-se{1..2}.png", ms = 250 }
+# The upstream idle animation nods off; its last frames are the snoring ones.
+sleep = { frames = "goblins/spearman-idle-{5..12}.png", ms = 260 }
+held  = { frames = "goblins/spearman-defend.png", ms = 1000 }
+
+[[character]]
+name = "horseman"
+category = "Humans"
+evolves = ["knight"]
+speed = 95
+[character.anims]
+walk  = { frames = "human-loyalists/horseman/horseman-se-run{1..8}.png", ms = 75 }
+stand = { frames = "human-loyalists/horseman/horseman-se-bob{1..6}.png", ms = 170 }
+attack = { frames = "human-loyalists/horseman/horseman-se-attack{1..12}.png", ms = 70 }
+
+# Evolved forms, following the advancement tree of the game.
+# Forms without GPL run frames get by on a hop.
+
+[[character]]
+name = "steelclad"
+evolves = ["lord"]
+speed = 46
+[character.anims]
+walk  = { frames = "dwarves/steelclad-se-run{1..10}.png", ms = 85 }
+stand = { frames = "dwarves/steelclad-se-bob{1..6}.png", ms = 170 }
+attack = { frames = "dwarves/steelclad-se-axe{1..9}.png", ms = 75 }
+idle  = { frames = "dwarves/steelclad-idle-{1..11}.png", ms = 150 }
+held  = { frames = "dwarves/steelclad-se-defend{1..2}.png", ms = 220 }
+
+[[character]]
+name = "lord"
+speed = 46
+[character.anims]
+walk  = { frames = "dwarves/lord-se-run{1..10}.png", ms = 85 }
+stand = { frames = "dwarves/lord-se-bob{1..6}.png", ms = 170 }
+attack = { frames = "dwarves/lord-se-axe{1..9}.png", ms = 75 }
+held  = { frames = "dwarves/lord-se-defend{1..2}.png", ms = 220 }
+
+[[character]]
+name = "captain"
+evolves = ["marshal"]
+speed = 58
+[character.anims]
+walk  = { frames = "elves-wood/captain.png", ms = 85, hop = 4 }
+stand = { frames = "elves-wood/captain.png", ms = 1000 }
+attack = { frames = "elves-wood/captain-melee-{1..2}.png", ms = 250 }
+idle  = { frames = "elves-wood/captain-leading.png", ms = 1000 }
+held  = { frames = "elves-wood/captain-defend.png", ms = 1000 }
+
+[[character]]
+name = "marshal"
+speed = 58
+[character.anims]
+walk  = { frames = "elves-wood/marshal.png", ms = 85, hop = 4 }
+stand = { frames = "elves-wood/marshal.png", ms = 1000 }
+attack = { frames = "elves-wood/marshal-melee-{1..2}.png", ms = 250 }
+idle  = { frames = "elves-wood/marshal-leading.png", ms = 1000 }
+held  = { frames = "elves-wood/marshal-defend.png", ms = 1000 }
+
+[[character]]
+name = "hero"
+evolves = ["champion"]
+speed = 58
+[character.anims]
+walk  = { frames = "elves-wood/hero.png", ms = 85, hop = 4 }
+stand = { frames = "elves-wood/hero.png", ms = 1000 }
+attack = { frames = "elves-wood/hero-melee-{1..4}.png", ms = 140 }
+held  = { frames = "elves-wood/hero-defend.png", ms = 1000 }
+
+[[character]]
+name = "champion"
+speed = 58
+[character.anims]
+walk  = { frames = "elves-wood/champion.png", ms = 85, hop = 4 }
+stand = { frames = "elves-wood/champion.png", ms = 1000 }
+attack = { frames = "elves-wood/champion-attack-{1..6}.png", ms = 100 }
+held  = { frames = "elves-wood/champion-defend.png", ms = 1000 }
+
+[[character]]
+name = "ambusher"
+evolves = ["flanker"]
+speed = 74
+[character.anims]
+walk  = { frames = "saurians/ambusher/ambusher-se-run{1..12}.png", ms = 65 }
+stand = { frames = "saurians/ambusher/ambusher-se-bob{1..6}.png", ms = 170 }
+attack = { frames = "saurians/ambusher/ambusher-se-melee{1..10}.png", ms = 65 }
+held  = { frames = "saurians/ambusher/ambusher-se-defend{1..2}.png", ms = 220 }
+
+[[character]]
+name = "flanker"
+speed = 74
+[character.anims]
+walk  = { frames = "saurians/flanker/flanker-se-run{1..12}.png", ms = 65 }
+stand = { frames = "saurians/flanker/flanker-se-bob{1..6}.png", ms = 170 }
+attack = { frames = "saurians/flanker/flanker-se-melee{1..10}.png", ms = 65 }
+held  = { frames = "saurians/flanker/flanker-se-defend{1..2}.png", ms = 220 }
+
+[[character]]
+name = "revenant"
+evolves = ["draug"]
+speed = 44
+[character.anims]
+walk  = { frames = "undead-skeletal/revenant/revenant.png", ms = 95, hop = 4 }
+stand = { frames = "undead-skeletal/revenant/revenant.png", ms = 1000 }
+attack = { frames = "undead-skeletal/revenant/revenant-attack-{1..10}.png", ms = 70 }
+held  = { frames = "undead-skeletal/revenant/revenant-defend-{1..2}.png", ms = 220 }
+
+[[character]]
+name = "draug"
+speed = 42
+[character.anims]
+walk  = { frames = "undead-skeletal/draug.png", ms = 100, hop = 4 }
+stand = { frames = "undead-skeletal/draug-bob{1..8}.png", ms = 160 }
+attack = { frames = "undead-skeletal/draug-attack{1..2}.png", ms = 250 }
+held  = { frames = "undead-skeletal/draug-defend-{1..2}.png", ms = 220 }
+
+[[character]]
+name = "impaler"
+speed = 50
+[character.anims]
+walk  = { frames = "goblins/impaler.png", ms = 80, hop = 4 }
+stand = { frames = "goblins/impaler.png", ms = 1000 }
+attack = { frames = "goblins/impaler-attack-se-{1..2}.png", ms = 250 }
+
+[[character]]
+name = "rouser"
+speed = 50
+[character.anims]
+walk  = { frames = "goblins/rouser.png", ms = 80, hop = 4 }
+stand = { frames = "goblins/rouser.png", ms = 1000 }
+attack = { frames = "goblins/rouser-attack{3..4}.png", ms = 250 }
+idle  = { frames = "goblins/rouser-lead-{1..2}.png", ms = 300 }
+held  = { frames = "goblins/rouser-defend.png", ms = 1000 }
+
+[[character]]
+name = "knight"
+evolves = ["paladin", "grand-knight"]
+speed = 90
+[character.anims]
+walk  = { frames = "human-loyalists/knight/knight.png", ms = 70, hop = 5 }
+stand = { frames = "human-loyalists/knight/knight.png", ms = 1000 }
+
+[[character]]
+name = "paladin"
+speed = 90
+[character.anims]
+walk  = { frames = "human-loyalists/paladin/paladin.png", ms = 70, hop = 5 }
+stand = { frames = "human-loyalists/paladin/paladin.png", ms = 1000 }
+
+[[character]]
+name = "grand-knight"
+speed = 90
+[character.anims]
+walk  = { frames = "human-loyalists/grand-knight/grand-knight.png", ms = 70, hop = 5 }
+stand = { frames = "human-loyalists/grand-knight/grand-knight.png", ms = 1000 }

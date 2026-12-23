@@ -1,0 +1,46 @@
+# Builds static Linux binaries. Pushing a tag such as v0.1.0 also publishes them as a
+# GitHub release; running it by hand (Actions tab) only builds them, for trying out.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-latest }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag matches the version in Cargo.toml
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - run: rustup update stable && rustup default stable
+      - run: rustup target add ${{ matrix.arch }}-unknown-linux-musl
+      - run: cargo test --locked
+      - run: tools/package.sh ${{ matrix.arch }}-unknown-linux-musl
+      - uses: actions/upload-artifact@v7
+        with:
+          name: amormon-${{ matrix.arch }}
+          path: target/dist/*.tar.gz*
+          if-no-files-found: error
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

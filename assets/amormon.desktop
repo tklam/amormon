@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Amormon
+Comment=Tiny characters that wander around your window borders
+Exec=amormon
+Icon=face-smile
+Categories=Amusement;
+Terminal=false

@@ -1,0 +1,123 @@
+# Still pictures from the Tuxemon project; they get about by hopping.
+name = "tuxemon"
+title = "Tuxemon"
+license = "CC-BY-SA-4.0"
+credits = "CREDITS.csv"
+thanks = ["aviculor", "Bonny John", "Catch Challenger", "DevilDman", "extyrannomon", "Leo", "Levaine", "ReallyDarkandWindy", "Sanglorian", "tamashihoshi"]
+source = "https://opengameart.org/content/tuxemon-set-1-154-monsters-front-and-back-sprites-and-menu-animations"
+
+[[character]]
+name = "tweesher"
+category = "Tuxemon"
+evolves = ["heronquak"]
+flies = true
+speed = 45
+[character.anims]
+walk  = { frames = "tweesher.png", ms = 80, hop = 5 }
+stand = { frames = "tweesher.png", ms = 1000 }
+fly   = { frames = "tweesher.png", ms = 90, hop = 6 }
+
+[[character]]
+name = "heronquak"
+evolves = ["eaglace"]
+flies = true
+speed = 50
+[character.anims]
+walk  = { frames = "heronquak.png", ms = 95, hop = 5 }
+stand = { frames = "heronquak.png", ms = 1000 }
+fly   = { frames = "heronquak.png", ms = 90, hop = 6 }
+
+[[character]]
+name = "eaglace"
+flies = true
+speed = 55
+[character.anims]
+walk  = { frames = "eaglace.png", ms = 95, hop = 5 }
+stand = { frames = "eaglace.png", ms = 1000 }
+fly   = { frames = "eaglace.png", ms = 90, hop = 6 }
+
+[[character]]
+name = "elofly"
+category = "Tuxemon"
+evolves = ["elowind"]
+flies = true
+speed = 42
+[character.anims]
+walk  = { frames = "elofly.png", ms = 85, hop = 5 }
+stand = { frames = "elofly.png", ms = 1000 }
+fly   = { frames = "elofly.png", ms = 90, hop = 6 }
+
+[[character]]
+name = "elowind"
+evolves = ["elostorm"]
+flies = true
+speed = 50
+[character.anims]
+walk  = { frames = "elowind.png", ms = 90, hop = 6 }
+stand = { frames = "elowind.png", ms = 1000 }
+fly   = { frames = "elowind.png", ms = 90, hop = 6 }
+
+[[character]]
+name = "elostorm"
+flies = true
+speed = 46
+[character.anims]
+walk  = { frames = "elostorm.png", ms = 110, hop = 4 }
+stand = { frames = "elostorm.png", ms = 1000 }
+fly   = { frames = "elostorm.png", ms = 90, hop = 6 }
+
+[[character]]
+name = "hatchling"
+category = "Tuxemon"
+evolves = ["birdling"]
+speed = 30
+[character.anims]
+walk  = { frames = "hatchling.png", ms = 80, hop = 6 }
+stand = { frames = "hatchling.png", ms = 1000 }
+
+[[character]]
+name = "birdling"
+speed = 44
+[character.anims]
+walk  = { frames = "birdling.png", ms = 75, hop = 5 }
+stand = { frames = "birdling.png", ms = 1000 }
+
+[[character]]
+name = "agnite"
+category = "Tuxemon"
+evolves = ["agnidon"]
+speed = 50
+[character.anims]
+walk  = { frames = "agnite.png", ms = 80, hop = 5 }
+stand = { frames = "agnite.png", ms = 1000 }
+
+[[character]]
+name = "agnidon"
+evolves = ["agnigon"]
+speed = 55
+[character.anims]
+walk  = { frames = "agnidon.png", ms = 95, hop = 4 }
+stand = { frames = "agnidon.png", ms = 1000 }
+
+[[character]]
+name = "agnigon"
+speed = 52
+[character.anims]
+walk  = { frames = "agnigon.png", ms = 110, hop = 4 }
+stand = { frames = "agnigon.png", ms = 1000 }
+
+[[character]]
+name = "budaye"
+category = "Tuxemon"
+speed = 46
+[character.anims]
+walk  = { frames = "budaye.png", ms = 85, hop = 6 }
+stand = { frames = "budaye.png", ms = 1000 }
+
+[[character]]
+name = "cochini"
+category = "Tuxemon"
+speed = 44
+[character.anims]
+walk  = { frames = "cochini.png", ms = 80, hop = 5 }
+stand = { frames = "cochini.png", ms = 1000 }
