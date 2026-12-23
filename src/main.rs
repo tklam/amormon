@@ -291,10 +291,16 @@ impl App {
     }
 
     fn say_tip(&mut self, i: usize) -> Result<(), Box<dyn Error>> {
-        if self.opts.no_tips || self.tips.is_empty() {
+        if self.opts.no_tips {
             return Ok(());
         }
-        let tip = self.tips[self.rng.below(self.tips.len())].clone();
+        let a = &self.actors[i];
+        let own = self.packs[a.pack].lines(&a.art.name);
+        let lines = if !own.is_empty() && (self.tips.is_empty() || self.rng.below(2) == 0) { own } else { &self.tips };
+        if lines.is_empty() {
+            return Ok(());
+        }
+        let tip = script::clean(&lines[self.rng.below(lines.len())]);
         self.say(i, &tip)
     }
 

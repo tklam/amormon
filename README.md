@@ -23,6 +23,8 @@ now and then offer advice. The cast:
   a blackbird. The kiwi walks.
 - **Espers**: Volt, Blink and Gale, academy students with powers over lightning, space
   and wind. Original characters in an anime style, drawn for this project.
+- **Scuttlers**: Pip, Dot, Crank and Skitter, spider machines with six legs and two hands.
+  Dot flies, and Skitter evolves. Original characters, also drawn for this project.
 - **[Tuxemon](https://www.tuxemon.org/)**: thirteen monsters, some of which evolve.
 
 ## Install
@@ -71,6 +73,8 @@ tweesher > heronquak > eaglace
 elofly   > elowind > elostorm
 hatchling > birdling
 agnite   > agnidon > agnigon
+
+skitter  > harrow
 ```
 
 Without waiting: middle-click a character, or run `amormon --evolve-now` to evolve
@@ -135,7 +139,7 @@ and licence:
 
 - **Critters** are CC0, except the parrotlet, which is GPL-3.0-or-later like the program.
   See [assets/packs/critters/README.md](assets/packs/critters/README.md).
-- **Espers** are GPL-3.0-or-later like the program.
+- **Espers** and **Scuttlers** are GPL-3.0-or-later like the program.
 - **Tuxemon** monsters are CC BY-SA 4.0, with credits in
   [assets/packs/tuxemon/CREDITS.csv](assets/packs/tuxemon/CREDITS.csv).
 

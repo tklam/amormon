@@ -21,6 +21,7 @@ category = "Animals"          # optional: heading in --help and --list (default 
 flies = false                 # optional: true for birds, who fly instead of leaping and falling
 teleports = false             # optional: true to vanish and reappear instead of leaping
 evolves = ["lion"]            # optional: what it can turn into; one is picked at random
+says = ["Meow."]              # optional: its own lines, said about half the time instead of a tip
 strip_colors = ["283028"]     # optional: solid colours to remove, e.g. a painted shadow
 [character.anims]
 walk  = { frames = "cat-walk{1..8}.png", ms = 80 }

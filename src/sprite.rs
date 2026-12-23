@@ -99,6 +99,9 @@ struct CharacterDef {
     /// Forms this character can turn into; one is picked at random.
     #[serde(default)]
     evolves: Vec<String>,
+    /// Lines of its own, said now and then instead of a tip.
+    #[serde(default)]
+    says: Vec<String>,
     /// Opaque colours to remove, as "RRGGBB".
     #[serde(default)]
     strip_colors: Vec<String>,
@@ -270,6 +273,11 @@ Licence: {}
     /// What `name` can turn into.
     pub fn evolutions(&self, name: &str) -> &[String] {
         self.manifest.character.iter().find(|c| c.name == name).map_or(&[], |c| &c.evolves)
+    }
+
+    /// What only `name` says.
+    pub fn lines(&self, name: &str) -> &[String] {
+        self.manifest.character.iter().find(|c| c.name == name).map_or(&[], |c| &c.says)
     }
 
     /// How many evolutions `name` is away from its first form.
@@ -545,7 +553,7 @@ mod tests {
     #[test]
     fn every_builtin_character_loads_and_stands_on_its_feet() {
         let packs: Vec<Pack> = load_packs().into_iter().filter(|p| matches!(p.source, Source::Builtin(_))).collect();
-        assert_eq!(packs.len(), 4);
+        assert_eq!(packs.len(), 5);
         for (pack, name) in packs.iter().flat_map(|p| p.characters().map(move |c| (p, c))) {
             let c = pack.load(name, TEAM_COLORS[0]).unwrap();
             assert!(c.travel != Travel::Fly || c.anims.contains_key(&Anim::Fly), "{name} has no wings");

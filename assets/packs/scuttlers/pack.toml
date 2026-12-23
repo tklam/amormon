@@ -1,0 +1,93 @@
+name = "scuttlers"
+title = "Scuttlers, amormon's own spider machines"
+license = "GPL-3.0-or-later"
+credits = "README.md"
+source = "https://github.com/tklam/amormon (tools/draw_scuttlers.py)"
+
+[[character]]
+name = "pip"
+category = "Robots"
+says = [
+    "Package for you! It is empty. I checked.",
+    "I can carry that. What is it?",
+    "Is that a new window? Can I stand on it?",
+]
+speed = 52
+[character.anims]
+walk   = { frames = "pip/walk{1..8}.png", ms = 80 }
+stand  = { frames = "pip/stand{1..6}.png", ms = 300 }
+idle   = { frames = "pip/idle{1..6}.png", ms = 180 }
+sleep  = { frames = "pip/sleep{1..4}.png", ms = 600 }
+held   = { frames = "pip/held{1..2}.png", ms = 180 }
+attack = { frames = "pip/attack{1..6}.png", ms = 100 }
+
+[[character]]
+name = "dot"
+category = "Robots"
+says = [
+    "The view is lovely from up here.",
+    "I counted your windows. Then I lost count.",
+    "Wind: light. Mood: excellent.",
+]
+flies = true
+speed = 46
+[character.anims]
+walk   = { frames = "dot/walk{1..8}.png", ms = 80 }
+stand  = { frames = "dot/stand{1..6}.png", ms = 300 }
+idle   = { frames = "dot/idle{1..6}.png", ms = 180 }
+sleep  = { frames = "dot/sleep{1..4}.png", ms = 600 }
+held   = { frames = "dot/held{1..2}.png", ms = 180 }
+attack = { frames = "dot/attack{1..6}.png", ms = 110 }
+fly    = { frames = "dot/fly{1..4}.png", ms = 70 }
+
+[[character]]
+name = "crank"
+category = "Robots"
+says = [
+    "Tick, tock. Somebody wind me up?",
+    "Clack clack! That means hello.",
+    "I run on springs and curiosity.",
+]
+speed = 44
+[character.anims]
+walk   = { frames = "crank/walk{1..8}.png", ms = 85 }
+stand  = { frames = "crank/stand{1..6}.png", ms = 300 }
+idle   = { frames = "crank/idle{1..6}.png", ms = 200 }
+sleep  = { frames = "crank/sleep{1..4}.png", ms = 600 }
+held   = { frames = "crank/held{1..2}.png", ms = 180 }
+attack = { frames = "crank/attack{1..6}.png", ms = 110 }
+
+[[character]]
+name = "skitter"
+category = "Robots"
+says = [
+    "Scanning... you look nice today.",
+    "Eight limbs, and still no pockets.",
+    "Perimeter checked. Twice. It was fun.",
+]
+evolves = ["harrow"]
+speed = 66
+[character.anims]
+walk   = { frames = "skitter/walk{1..8}.png", ms = 65 }
+stand  = { frames = "skitter/stand{1..6}.png", ms = 250 }
+idle   = { frames = "skitter/idle{1..6}.png", ms = 170 }
+sleep  = { frames = "skitter/sleep{1..4}.png", ms = 600 }
+held   = { frames = "skitter/held{1..2}.png", ms = 160 }
+attack = { frames = "skitter/attack{1..6}.png", ms = 95 }
+
+[[character]]
+name = "harrow"
+category = "Robots"
+says = [
+    "The cannon is mostly for show.",
+    "I guard this window. It is a good window.",
+    "Heavy armour. Light heart.",
+]
+speed = 50
+[character.anims]
+walk   = { frames = "harrow/walk{1..8}.png", ms = 85 }
+stand  = { frames = "harrow/stand{1..6}.png", ms = 250 }
+idle   = { frames = "harrow/idle{1..6}.png", ms = 170 }
+sleep  = { frames = "harrow/sleep{1..4}.png", ms = 600 }
+held   = { frames = "harrow/held{1..2}.png", ms = 160 }
+attack = { frames = "harrow/attack{1..6}.png", ms = 120 }
