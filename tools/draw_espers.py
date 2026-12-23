@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
-"""Draws the Espers, amormon's own team of students with powers.
+"""Draws the Espers, amormon's own team of students with powers, in a manga style.
 
 Usage: draw_espers.py OUTPUT_DIR      (needs numpy and Pillow)
+
+The girls are drawn large with smooth curves and flat cel shading, then scaled down.
 SPDX-License-Identifier: GPL-3.0-or-later
 """
 import math
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
-W, H, GROUND = 128, 72, 70
-CX = W // 2
+W, H, GROUND = 168, 100, 98
+CX = 70
+K = 8  # drawn this much larger
 Y, X = np.mgrid[0:H, 0:W].astype(float)
 
 
@@ -25,8 +29,6 @@ def tones(text):
 
 
 LINE = rgb("20203a")
-SKIN = tones("fff0e2 fcd9c2 eab49c")
-SKIN_LINE = rgb("a8645c")
 WHITE = rgb("ffffff")
 
 
@@ -46,41 +48,14 @@ def limb(x0, y0, x1, y1, r0, r1=None):
     return np.hypot(X - x0 - t * dx, Y - y0 - t * dy) <= r0 + (r1 - r0) * t
 
 
-def poly(*pts):
-    inside = np.zeros((H, W), bool)
-    for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
-        if y0 != y1:
-            cross = (y0 > Y) != (y1 > Y)
-            inside ^= cross & (X < (x1 - x0) * (Y - y0) / (y1 - y0) + x0)
-    return inside
-
-
-def grow(m):
-    n = m.copy()
-    n[1:] |= m[:-1]
-    n[:-1] |= m[1:]
-    n[:, 1:] |= m[:, :-1]
-    n[:, :-1] |= m[:, 1:]
-    return n
-
-
 class Canvas:
-    def __init__(self):
-        self.px = np.zeros((H, W, 4), np.uint8)
+    """The finished size, where sparks and wind are added."""
+
+    def __init__(self, px=None):
+        self.px = np.zeros((H, W, 4), np.uint8) if px is None else px
 
     def fill(self, mask, colour):
         self.px[mask] = (*colour, 255)
-
-    def part(self, mask, shades, line=LINE, light=(0.4, -0.9)):
-        """A shape with an outline, lit from the upper right."""
-        self.fill(grow(mask) & ~mask, line)
-        if not mask.any():
-            return
-        ys, xs = np.nonzero(mask)
-        size = max(np.ptp(xs), np.ptp(ys), 2) / 2
-        glow = ((X - xs.mean()) * light[0] + (Y - ys.mean()) * light[1]) / size
-        for shade, low in zip(reversed(shades), (-9, -0.45, 0.4)):
-            self.fill(mask & (glow >= low), shade)
 
     def dot(self, x, y, colour, w=1, h=1):
         x, y = round(x), round(y)
@@ -98,42 +73,128 @@ def spark(c, x, y, points, colours, width=1.3):
             c.fill(limb(x0, y0, x1, y1, r), colour)
 
 
-# The academy uniform is shared; ribbon, eyes, hair and leggings are each girl's own.
-UNIFORM = {
-    "blouse": tones("ffffff eef1fa c3cbe2"),
-    "vest": tones("56699e 3f5085 2e3b68"),
-    "skirt": tones("8a96b8 6b779c 4c567a"),
-    "shoes": tones("9a6248 74442f 502c20"),
-    "crest": rgb("ffd84a"),
-}
-VOLT = UNIFORM | {
-    "hair": tones("e2effd b0cbee 7898cc"), "hair_line": rgb("34426e"), "eyes": tones("164a9c 3a8cf0 9ad4ff"),
-    "ribbon": tones("ffe978 ffc928 d89010"), "legs": tones("3c3c54 2c2c42 202032"),
-    "power": (rgb("4fb4ff"), rgb("f4fcff")),
-}
-BLINK = UNIFORM | {
-    "hair": tones("d2f7dc 8fdcae 53a988"), "hair_line": rgb("1f5648"), "eyes": tones("8c2a52 e0588c ffb4cc"),
-    "ribbon": tones("ff9cb8 ee5c88 b83860"), "legs": tones("ffffff e6e9f4 b8bfd6"),
-    "power": (rgb("ff7ab8"), rgb("fff0f8")),
-}
-GALE = UNIFORM | {
-    "hair": tones("a884c4 6d4a90 482e68"), "hair_line": rgb("28183e"), "eyes": tones("1c6a58 36b494 a4f0d8"),
-    "ribbon": tones("a0f0dc 4cc8ac 2c9080"), "legs": tones("5a4a70 423456 2e243e"),
-    "power": (rgb("7ce0cc"), rgb("f0fffa")),
-}
+def bezier(p0, p1, p2, n=14):
+    return [tuple((1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c for a, b, c in zip(p0, p1, p2))
+            for t in np.linspace(0, 1, n)]
 
 
-def student(look, style, bob=0, near=(-3, 0), far=(5, 0), arm=(10, 6), far_arm=(-8, -4), eye="open", mouth="smile",
+def smooth(points, closed=True, n=8):
+    """A curve through all the points (Catmull-Rom)."""
+    out, m = [], len(points)
+    for i in range(m if closed else m - 1):
+        if closed:
+            p0, p1, p2, p3 = (points[(i + d) % m] for d in (-1, 0, 1, 2))
+        else:
+            p0, p1, p2, p3 = (points[min(max(i + d, 0), m - 1)] for d in (-1, 0, 1, 2))
+        for t in np.linspace(0, 1, n, endpoint=False):
+            out.append(tuple(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)
+                             for a, b, c, d in zip(p0, p1, p2, p3)))
+    return out if closed else out + [points[-1]]
+
+
+def oval(cx, cy, rx, ry, a0=0, a1=360, n=40):
+    return [(cx + rx * math.cos(math.radians(a)), cy + ry * math.sin(math.radians(a))) for a in np.linspace(a0, a1, n)]
+
+
+class Ink:
+    """A large drawing surface working in final pixels."""
+
+    def __init__(self):
+        self.img = Image.new("RGB", (W * K, H * K))
+        self.alpha = Image.new("L", self.img.size)
+        self.pen, self.cover = ImageDraw.Draw(self.img), ImageDraw.Draw(self.alpha)
+
+    def shape(self, pts, colour, line=None, width=1.0, shade=(), inside=None):
+        """A filled outline. `shade` is a list of (points, colour) kept inside it."""
+        big = [(x * K, y * K) for x, y in pts]
+        if line:
+            self.stroke(pts + pts[:1], line, width * 2, inside)
+        if not shade and inside is None:
+            self.pen.polygon(big, fill=colour)
+            self.cover.polygon(big, fill=255)
+            return
+        mask = self.mask(pts)
+        if inside is not None:
+            mask = Image.fromarray(np.minimum(np.array(mask), np.array(inside)))
+        self.img.paste(colour, mask=mask)
+        self.alpha.paste(255, mask=mask)
+        for more, tone in shade:
+            part = np.minimum(np.array(self.mask(more)), np.array(mask))
+            self.img.paste(tone, mask=Image.fromarray(part))
+
+    def mask(self, pts):
+        m = Image.new("L", self.img.size)
+        ImageDraw.Draw(m).polygon([(x * K, y * K) for x, y in pts], fill=255)
+        return m
+
+    def stroke(self, pts, colour, width, inside=None, taper=False):
+        n = len(pts) - 1
+        for k, ((x0, y0), (x1, y1)) in enumerate(zip(pts, pts[1:])):
+            w = width * (math.sin(math.pi * (k + 0.7) / (n + 0.4)) if taper else 1)
+            r = w * K / 2
+            for pen, tone in ((self.pen, colour), (self.cover, 255)):
+                pen.line([(x0 * K, y0 * K), (x1 * K, y1 * K)], fill=tone, width=max(1, round(2 * r)))
+                pen.ellipse([x1 * K - r, y1 * K - r, x1 * K + r, y1 * K + r], fill=tone)
+
+    def limb(self, pts, radii, colours, line, width=0.9):
+        """A rounded limb through its joints, with a shadow along the back."""
+        for grow, tone in ((width, line), (0, colours[1])):
+            self._tube(pts, [r + grow for r in radii], tone)
+        self._tube([(x + r * 0.28, y - r * 0.1) for (x, y), r in zip(pts, radii)], [r * 0.7 for r in radii], colours[0])
+
+    def _tube(self, pts, radii, colour):
+        for (x0, y0), (x1, y1), r0, r1 in zip(pts, pts[1:], radii, radii[1:]):
+            for t in np.linspace(0, 1, 16):
+                x, y, r = (x0 + (x1 - x0) * t) * K, (y0 + (y1 - y0) * t) * K, (r0 + (r1 - r0) * t) * K
+                self.pen.ellipse([x - r, y - r, x + r, y + r], fill=colour)
+                self.cover.ellipse([x - r, y - r, x + r, y + r], fill=255)
+
+    def finish(self):
+        """Scale down, with a crisp outer edge: the desktop may have no compositor."""
+        a = np.array(self.alpha.resize((W, H), Image.Resampling.BOX)).astype(float)
+        c = np.array(self.img, float) * (np.array(self.alpha)[..., None] / 255)
+        c = c.reshape(H, K, W, K, 3).mean((1, 3))
+        c = np.where(a[..., None] > 0, c * 255 / np.maximum(a[..., None], 1), 0)
+        solid = a > 110
+        out = np.zeros((H, W, 4), np.uint8)
+        out[solid] = np.concatenate([c, np.full((H, W, 1), 255.0)], 2)[solid].round().clip(0, 255)
+        return out
+
+
+SKIN = tones("fff1e6 fbd0bc")
+SKIN_LINE = rgb("9c5a54")
+CLOTH = tones("ffffff d5dcf0")
+CLOTH_LINE = rgb("5a6388")
+NAVY = tones("3a4a80 28345e")
+SHOE = tones("8a5240 5e3428")
+
+# "hair": light, base, shadow, line, and the ring of shine
+VOLT = {"hair": tones("cfe2fb b2cdf3 86a5da 3c4c80 ffffff"), "eyes": tones("123a86 2f86ee 9fe0ff"),
+        "bow": tones("ffd84a e8a51c"), "legs": tones("3a3b52 262739"), "power": (rgb("4fb4ff"), rgb("f4fcff"))}
+BLINK = {"hair": tones("c4f2d6 9fe2bd 6cbd97 256552 f8fffa"), "eyes": tones("8a1f50 ea5a94 ffc6dc"),
+         "bow": tones("ff7fa8 d94a7c"), "legs": tones("ffffff d3d9ec"), "power": (rgb("ff7ab8"), rgb("fff0f8"))}
+GALE = {"hair": tones("6a5a92 4a3d70 32284f 191230 c8b8ee"), "eyes": tones("0f5a4c 2eb796 b4f8e2"),
+        "bow": tones("52d8bc 2a9c88"), "legs": tones("3a3b52 262739"), "power": (rgb("7ce0cc"), rgb("f0fffa"))}
+
+
+def student(look, style, bob=0, near=(-2, 0), far=(4, 0), arm=(12, 10), far_arm=(-10, -4), eye="open", mouth="smile",
             head=(0, 0), sway=0.0, lift=0.0, effects=()):
     """One frame. Limb poses are (angle at the joint, extra bend) in degrees, forwards positive.
 
     `sway` moves hair and skirt back, `lift` lets them float up. `effects` are called with
     the canvas and the near hand's position once everything else is drawn.
     """
-    c = Canvas()
-    hair, edge = look["hair"], look["hair_line"]
-    hip, shoulder = (CX - 1, 51 + bob), (CX - 1, 38.5 + bob)
-    hx, hy = CX + 1 + head[0], 25 + bob + head[1]
+    ink = Ink()
+    light, base, dark, line, ring = look["hair"]
+    ox, oy = CX, GROUND - 56 + bob  # the middle of the head
+    hx, hy = ox + head[0], oy + head[1]
+    neck, hip = oy + 15, oy + 35
+
+    def at(*pts):
+        return [(hx + x, hy + y) for x, y in pts]
+
+    def on(*pts):
+        return [(ox + x, neck + y) for x, y in pts]
 
     def reach(origin, pose, upper, lower):
         a, b = math.radians(pose[0]), math.radians(pose[0] + pose[1])
@@ -141,123 +202,158 @@ def student(look, style, bob=0, near=(-3, 0), far=(5, 0), arm=(10, 6), far_arm=(
         return mid, (mid[0] + lower * math.sin(b), mid[1] + lower * math.cos(b))
 
     def leg(pose, dx):
-        knee, foot = reach((hip[0] + dx, hip[1]), pose, 9, 9)
-        foot = (foot[0], min(foot[1], GROUND - 2))
-        c.part(limb(hip[0] + dx, hip[1], *knee, 2.7, 2.3) | limb(*knee, *foot, 2.3, 1.7), look["legs"])
-        c.part(limb(foot[0] - 0.6, foot[1] + 0.2, foot[0] + 3, foot[1] + 0.5, 1.8, 1.5), look["shoes"])
+        start = (ox + dx, hip)
+        knee, foot = reach(start, pose, 9.5, 9.5)
+        foot = (foot[0], min(foot[1], GROUND - 2.4))
+        ink.limb([start, knee, foot], [3.1, 2.6, 1.9], look["legs"], LINE)
+        ink.limb([(foot[0] - 0.6, foot[1] + 0.4), (foot[0] + 3.2, foot[1] + 0.7)], [1.9, 1.5], SHOE, rgb("38201c"), 0.8)
 
-    def arm_part(pose, dx):
-        elbow, hand = reach((shoulder[0] + dx, shoulder[1]), pose, 6, 6)
-        c.part(limb(*elbow, *hand, 1.7, 1.6), SKIN, SKIN_LINE)
-        start = (shoulder[0] + dx, shoulder[1])
-        cuff = (start[0] + (elbow[0] - start[0]) * 0.75, start[1] + (elbow[1] - start[1]) * 0.75)
-        c.part(limb(*start, *cuff, 2.4, 2.9), look["blouse"], rgb("5c6690"))
+    def draw_arm(pose, dx):
+        start = (ox + dx, neck + 3.4)
+        elbow, hand = reach(start, pose, 6.8, 6.6)
+        ink.limb([elbow, hand], [1.7, 1.5], SKIN, SKIN_LINE, 0.8)
+        ink.limb([hand, (hand[0] + 0.6, hand[1] + 0.3)], [1.9, 1.7], SKIN, SKIN_LINE, 0.8)
+        cuff = (start[0] + (elbow[0] - start[0]) * 0.9, start[1] + (elbow[1] - start[1]) * 0.9)
+        ink.limb([start, cuff], [2.5, 3.2], CLOTH, CLOTH_LINE, 0.8)
+        # a navy band round the short sleeve
+        ux, uy = (cuff[0] - start[0]) / 6.1, (cuff[1] - start[1]) / 6.1
+        ink.stroke([(cuff[0] - uy * 2.6, cuff[1] + ux * 2.6), (cuff[0] + uy * 2.6, cuff[1] - ux * 2.6)], NAVY[0], 1.3)
         return hand
 
-    def lock(*pts, shades=hair):
-        """A pointed strand through the given points."""
-        m = np.zeros((H, W), bool)
-        n = len(pts) - 1
-        for k, ((x0, y0, r0), (x1, y1, r1)) in enumerate(zip(pts, pts[1:])):
-            m |= limb(x0, y0, x1, y1, r0, r1 if k < n - 1 else max(r1, 0.3))
-        c.part(m, shades, edge)
+    def lock(a, ca, tip, cb, b, tone=base, shadow=True, width=0.75):
+        """A pointed, curved strand from a..b down to `tip`, in head coordinates."""
+        left, right = bezier(a, ca, tip), bezier(tip, cb, b)
+        pts = at(*left, *right)
+        middle = tuple((p + q) / 2 for p, q in zip(ca, cb))
+        shade = [(at(*left, *bezier(tip, middle, a)), dark)] if shadow else []
+        ink.shape(pts, tone, line, width, shade)
 
-    dark = [hair[1], hair[2], hair[2]]
-    # --- behind the body
-    if style == "volt":  # a layered bob with flicked ends
-        c.part(ellipse(hx - 1.5, hy, 11.2, 10.8), dark, edge)
-        for dx, ln, r in ((-10, 12, 2.8), (-7, 14, 3), (-3.5, 13, 3)):
-            lock((hx + dx + 2, hy + 1, r), (hx + dx, hy + 8, r), (hx + dx - 3 - sway, hy + ln - lift, 0.3), shades=dark)
-    elif style == "blink":  # two buns with ribbons and a short nape
-        for bx in (-9, 5):
-            c.part(ellipse(hx + bx, hy - 9.5, 4.6, 4.4), hair, edge)
-            c.fill(ellipse(hx + bx + 0.6, hy - 11, 1.8, 1), WHITE)
-            lock((hx + bx - 1, hy - 5.5, 1.3), (hx + bx - 4 - sway, hy - 2 - lift, 1.8), (hx + bx - 5 - sway * 2, hy + 3 - lift, 0.5),
-                 shades=look["ribbon"])
-        c.part(ellipse(hx - 1.5, hy + 0.5, 10.8, 10.2), dark, edge)
-        lock((hx - 8, hy + 2, 2.6), (hx - 8.5, hy + 8, 2.2), (hx - 10 - sway, hy + 11 - lift, 0.3), shades=dark)
-    else:  # a long, high ponytail
-        tail = ((hx - 7, hy - 8, 3), (hx - 14 - sway, hy - 5 - lift * 0.4, 4.2), (hx - 18 - sway * 2, hy + 6 - lift, 4.4),
-                (hx - 18 - sway * 3.2, hy + 17 - lift * 1.7, 3), (hx - 22 - sway * 4.4, hy + 25 - lift * 2.4, 0.3))
-        lock(*tail, shades=[hair[0], hair[1], hair[2]])
-        lock((hx - 15 - sway, hy + 2 - lift * 0.6, 1.6), (hx - 14 - sway * 2, hy + 13 - lift * 1.4, 1.5),
-             (hx - 15 - sway * 3, hy + 20 - lift * 2, 0.3), shades=dark)
-        c.part(ellipse(hx - 1.5, hy, 10.8, 10.4), dark, edge)
+    s, f = sway, lift
+    # ---- hair behind the body
+    if style == "volt":  # a fluffy short bob
+        for x, y, dx in ((-13, 13, -4), (-9, 17, -3.5), (-3.5, 17.5, -2.5), (8, 15, 2)):
+            lock((x - 5, 0), (x - 6, y * 0.7), (x + dx - s * 2, y - f), (x + 3, y * 0.75), (x + 6, 0), dark, False)
+    elif style == "blink":  # shoulder length, turned in at the ends
+        for x, y, dx in ((-12, 19, 2), (-6, 21, 3), (9, 18, -2)):
+            lock((x - 5, 0), (x - 7 - s, y * 0.7), (x + dx - s * 2, y - f), (x + 5 - s, y * 0.8), (x + 6, 0), dark, False)
+    else:  # straight and very long
+        for x, y, dx in ((-13, 47, -3), (-8, 50, -2), (-3, 47, 0)):
+            lock((x - 4, -4), (x - 7 - s * 2, y * 0.5), (x + dx - s * 9, y - f * 3), (x + 4 - s * 4, y * 0.6 - f), (x + 7, -2), base, True)
+    ink.shape(at(*smooth([(-16, -2), (-14, -12), (-5, -18), (6, -17), (14, -10), (15, 0), (11, 11), (0, 14), (-11, 12)])), dark, line, 0.8)
+    if style == "blink":  # buns
+        for bx, by in ((-10.5, -15), (9, -15.5)):
+            ink.shape(at(*oval(bx, by, 6, 5.6)), base, line, 0.9, [(at(*oval(bx - 1.6, by + 2.8, 6, 5)), dark)])
+            ink.stroke(at(*oval(bx + 0.4, by + 0.4, 3.4, 3, 160, 330)), line, 0.55)
+            ink.stroke(at(*oval(bx + 0.6, by - 0.6, 3.6, 3.2, 235, 300)), ring, 1.1)
 
-    # --- the body
-    arm_part(far_arm, 3.6)
-    leg(far, 2)
+    # ---- body
+    draw_arm(far_arm, 4)
+    leg(far, 2.6)
     leg(near, -2)
-    waist, hem = 48 + bob, 56 + bob - max(lift, 0) * 0.15
-    skirt = poly((CX - 5, waist - 1), (CX + 4, waist - 1), (CX + 8 - sway * 0.3, hem), (CX - 9 - sway * 0.8, hem))
-    c.part(skirt, look["skirt"])
-    for k in (-5.5, -2, 1.5, 5):  # pleats
-        c.fill(skirt & (abs(X - (CX - 0.5 + k * (0.55 + (Y - waist) / 16) - sway * 0.4)) < 0.5) & (Y > waist), look["skirt"][2])
-    vest = poly((CX - 5, 36 + bob), (CX + 4, 36 + bob), (CX + 4.5, 49 + bob), (CX - 5.5, 49 + bob))
-    c.part(vest, look["vest"])
-    c.fill(poly((CX - 1, 35 + bob), (CX + 5, 35 + bob), (CX + 2.5, 41 + bob)) & vest, look["blouse"][1])
-    c.fill(vest & (Y >= 47 + bob) & (Y < 48 + bob), look["vest"][0])
-    c.dot(CX - 2, 41 + bob, look["crest"], 2, 2)
-    # a bow at the collar
-    for side in (-1, 1):
-        c.part(poly((CX + 2, 38 + bob), (CX + 2 + side * 4, 36 + bob), (CX + 2 + side * 4, 40 + bob)), look["ribbon"])
-    c.dot(CX + 2, 37 + bob, look["ribbon"][2], 1, 2)
+    hem = 25 - f * 0.25
+    left, right = -10.5 - s * 1.4, 10 - s * 0.6
+    skirt = on((-5, 14), (4.6, 14), (right, hem), ((right + left) / 2, hem + 1.2), (left, hem))
+    ink.shape(skirt, NAVY[0], LINE, 0.8, [(on((-5, 14), (-2, 14), (left + 5, hem + 2), (left, hem)), NAVY[1])])
+    for k in (0.2, 0.4, 0.6, 0.8):
+        ink.stroke(on((-5 + 9.6 * k, 15.5), (left + (right - left) * k, hem + 0.6)), NAVY[1], 0.7)
+    ink.stroke(on((left + 0.7, hem - 2), ((right + left) / 2, hem - 0.9), (right - 0.7, hem - 2)), CLOTH[0], 0.6)
+    top = on((-5, 1), (4.5, 1), (5.4, 8), (5, 15.4), (-5.4, 15.4), (-5.6, 8))
+    ink.shape(top, CLOTH[0], CLOTH_LINE, 0.8, [(on((-6, 0), (-2.4, 0), (-3, 9), (-1.5, 16), (-7, 16)), CLOTH[1])])
+    ink.limb(on((0.5, -2.5), (0.4, 1.5)), [1.9, 1.9], [SKIN[1], SKIN[1]], SKIN_LINE, 0.6)
+    # the sailor collar, its white stripe, and the neckerchief
+    collar = on((-5.8, 0.6), (-1.6, -0.4), (2, 6.4), (4.4, -0.2), (6, 1), (5.4, 4.6), (2.2, 8), (-2, 6.6), (-6.4, 5.4))
+    ink.shape(collar, NAVY[0], LINE, 0.6)
+    ink.stroke(on((-5.6, 4.3), (-2, 5.4), (2, 7), (4.7, 4.2)), CLOTH[0], 0.55)
+    for tip, bend in (((-3.4, 13.4), (-2.4, 8)), ((5.2, 13), (5.4, 8.4))):
+        ink.shape(on(*bezier((1, 7.4), bend, tip), *bezier(tip, (2, 11), (3, 7.8))), look["bow"][0], rgb("6a3a2a"), 0.55)
+    ink.shape(on(*smooth([(-2.6, 5.4), (2, 6.8), (6.4, 5), (6.2, 9.2), (2, 8.2), (-2.4, 9.4)])), look["bow"][0], rgb("6a3a2a"), 0.55)
+    ink.shape(on(*oval(2, 7.4, 1.3, 1.4)), look["bow"][1])
 
-    # --- the face, with a small pointed chin
-    face = ellipse(hx + 1, hy - 0.5, 9.2, 8.6) | poly((hx - 6, hy + 3), (hx + 9.6, hy + 3), (hx + 5, hy + 10), (hx + 3, hy + 10))
-    c.part(face, [SKIN[0], SKIN[0], SKIN[1]], SKIN_LINE)
+    # ---- the face: soft cheeks and a small pointed chin
+    face = at(*smooth([(-12.5, -6), (-12.4, 2), (-10, 8), (-4.5, 12.6), (2.6, 15.4), (8.4, 12.4), (12.2, 7), (13.4, 1), (13, -7), (4, -14), (-7, -13)]))
+    # shadow cast by the fringe
+    ink.shape(face, SKIN[0], SKIN_LINE, 0.75, [(at((-14, -15), (15, -15), (14, -3.6), (8, -4.6), (3, -3.2), (-3, -4.2), (-8, -2), (-9, 7), (-14, 6)), SKIN[1])])
+    for bx in (-5, 11):
+        ink.shape(at(*oval(bx, 8.6, 2.5 if bx < 0 else 1.7, 1.3)), rgb("ffc0b6"))
+        for d in (-1, 0.4):
+            ink.stroke(at((bx + d + 0.5, 7.9), (bx + d - 0.1, 9.2)), rgb("f08c88"), 0.4)
+
     deep, mid, pale = look["eyes"]
-    for ex, w in ((hx - 0.5, 4), (hx + 6, 3)):
-        ey = hy - 0.5
+    for cx, wide in ((-1.6, 3.9), (8.6, 3.0)):
+        cy = 3.6
         if eye in ("open", "fierce"):
-            tall = 6 if eye == "open" else 5
-            top = ey if eye == "open" else ey + 1
-            c.dot(ex, top, WHITE, w, tall)
-            c.dot(ex + (w == 4), top + 1, deep, 3, tall - 1)
-            c.dot(ex + (w == 4), top + 3, mid, 3, tall - 3)
-            c.dot(ex + (w == 4) + 1, top + tall - 1, pale, 1, 1)
-            c.dot(ex + (w == 4), top + 1, WHITE, 1, 2)
-            c.dot(ex - 0.6 * (w == 4), top, LINE, w + (w == 4), 1)
-            if eye == "fierce":
-                c.dot(ex, ey - 2, edge, w, 1)
+            low = 0.0 if eye == "open" else 1.5
+            white = at(*smooth([(cx - wide, cy - 1.8 + low), (cx - wide * 0.4, cy - 4.8 + low), (cx + wide * 0.6, cy - 4.6 + low),
+                                (cx + wide, cy - 1.2 + low), (cx + wide * 0.75, cy + 3.6), (cx, cy + 4.6), (cx - wide * 0.75, cy + 3.4)]))
+            ink.shape(white, rgb("ffffff"))
+            hole = ink.mask(white)
+            ix, r = cx + 0.45, wide * 0.8
+            ink.shape(at(*oval(ix, cy + 0.2, r, 4.9)), deep, inside=hole)
+            ink.shape(at(*oval(ix, cy + 2.2, r * 0.86, 3)), mid, inside=hole)
+            ink.shape(at(*oval(ix, cy + 3.4, r * 0.6, 1.5)), pale, inside=hole)
+            ink.shape(at(*oval(ix, cy + 0.1, r * 0.36, 1.9)), rgb("0c1030"), inside=hole)
+            ink.shape(at(*oval(ix - r * 0.42, cy - 2.1 + low, r * 0.46, 1.5)), WHITE, inside=hole)
+            ink.shape(at(*oval(ix + r * 0.5, cy + 2.2, r * 0.24, 0.7)), WHITE, inside=hole)
+            # heavy upper lashes with a flick at the outer corner
+            out = -1 if cx < 4 else 1  # towards the outer corner
+            lid = [(cx + out * (wide + 0.7), cy - 0.9 + low), (cx + out * wide * 0.75, cy - 3.6 + low), (cx, cy - 5 + low),
+                   (cx - out * wide * 0.7, cy - 4.3 + low + (eye == "fierce"))]
+            ink.stroke(at(*smooth(lid, False)), rgb("1c1630"), 1.35)
+            ink.stroke(at((cx + out * (wide + 0.4), cy - 1.3 + low), (cx + out * (wide + 1.4), cy - 2.4 + low)), rgb("1c1630"), 0.8)
+            ink.stroke(at(*bezier((cx - wide * 0.45, cy + 4.7), (cx, cy + 5.1), (cx + wide * 0.5, cy + 4.6))), SKIN_LINE, 0.45)
         else:
-            c.dot(ex, ey + 4, LINE, w, 1)
-            c.dot(ex - 1, ey + 3, LINE)
-    for bx in (hx - 2, hx + 8):
-        c.dot(bx, hy + 5.6, rgb("ffb0a8"), 2, 1)
-    lips = rgb("b05058")
+            curve = bezier((cx - wide, cy + 1.2), (cx, cy + 4.2), (cx + wide, cy + 1))
+            ink.stroke(at(*curve), rgb("1c1630"), 1.15)
+            for k in (1, 4):
+                ink.stroke(at(curve[k], (curve[k][0] - 0.9, curve[k][1] + 1.3)), rgb("1c1630"), 0.5)
+    ink.stroke(at((6, 8.4), (6.5, 8.9)), rgb("d88a7c"), 0.7)
     if mouth == "smile":
-        c.dot(hx + 3, hy + 7, lips, 3, 1)
+        ink.stroke(at(*bezier((2.9, 11), (4.8, 12.5), (6.7, 10.8))), rgb("a8484c"), 0.65)
     elif mouth == "open":
-        c.dot(hx + 3, hy + 6.6, lips, 3, 2)
-        c.dot(hx + 4, hy + 7.6, rgb("ff9a98"))
+        ink.shape(at(*bezier((2.6, 10.4), (4.8, 11.1), (7, 10.2)), *bezier((7, 10.2), (5.4, 15), (2.6, 10.4))), rgb("c8444e"), rgb("8c343c"), 0.4)
+        ink.shape(at(*oval(4.9, 12.2, 1.1, 0.6)), rgb("ff9c98"))
     else:
-        c.dot(hx + 4, hy + 7, lips, 2, 1)
+        ink.stroke(at((3.8, 11.4), (5.9, 11.2)), rgb("a8484c"), 0.6)
 
-    # --- hair in front: a crown, then separate strands of fringe
-    c.part(ellipse(hx - 0.4, hy - 3.2, 10.8, 8.6) & (Y < hy - 3) | ellipse(hx - 0.6, hy - 1, 10.8, 10) & (X < hx - 5) & (Y < hy + 2),
-           hair, edge)
+    # ---- hair in front: the crown, then the fringe strand by strand
+    crown = smooth([(-15.6, 1), (-15.8, -8), (-10, -16.4), (0, -19.4), (9.5, -16.8), (15, -9.4), (15, -1), (12.4, -6), (4, -8), (-6, -7), (-12, -3)])
+    ink.shape(at(*crown), base, line, 0.9, [(at((-18, 4), (-18, -10), (-12, -18), (-9, -16), (-13, -8), (-11, 0)), dark)])
     fringe = {
-        "volt": ((-6, -8, 1), (-1.5, -3.5, -0.5), (3, 2.5, -1.2), (6.5, 6, -1.8), (9.5, 9.8, -1)),
-        "blink": ((-5, -5.5, -1), (-1.5, -1.5, -1.6), (2, 2.5, -1.6), (5.5, 6, -1.6), (9, 9.4, -1.4)),
-        "gale": ((-6, -7, 1.5), (-3, -5, -0.6), (4, 5.5, -1.6), (7, 9, -1.2), (8.5, 10.6, 0)),
+        "volt": ((-13, -7, (-12.4, 3)), (-9.5, -2.5, (-6.8, 0.8)), (-4.5, 3, (-2.6, 0.2)), (6.5, 14, (13.2, 1)), (0.5, 9, (6.6, -0.2))),
+        "blink": ((-13, -8, (-11, 1)), (8, 14.4, (12.6, 0.2)), (-9.5, -3.5, (-6.4, -0.4)), (3.6, 10, (7.8, -0.8)), (-4.8, 4.6, (0.4, -0.6))),
+        "gale": ((-13, -7.6, (-11, 0)), (-9, -4, (-7, -0.6)), (-5, 0, (-2.6, -0.9)), (-1, 4, (1.8, -1)), (3, 8, (6, -1)), (7, 14, (11, -0.6))),
     }[style]
-    for x0, x1, drop in fringe:
-        lock((hx + x0 * 0.7 + 0.5, hy - 8, 2.4), (hx + (x0 + x1) / 2, hy - 4.5, 2.1), (hx + x1, hy + drop, 0.3))
-    for side, x0, r in ((-1, -7.5, 1.8), (1, 11.2, 0.9)):  # locks framing the face
-        ln = {"volt": 9, "blink": 7, "gale": 12}[style] - (side > 0) * 2
-        lock((hx + x0, hy - 4, r), (hx + x0 - 0.4 * (side < 0), hy + 3, r), (hx + x0 + 0.6 * -side - sway * 0.6, hy + ln - lift * 0.4, 0.3))
-    crown = ellipse(hx - 0.4, hy - 3.2, 10, 8)
-    shine = crown & ~ellipse(hx - 0.4, hy - 1.4, 9.4, 8) & (X > hx - 5) & (X < hx + 7) & (Y > hy - 10) & ((X + Y) % 5 > 1)
-    c.fill(shine, hair[0] if style != "gale" else rgb("cfb0e6"))
-    if style == "volt":
-        lock((hx - 1, hy - 10.5, 1.2), (hx + 2.5 + sway * 0.4, hy - 14, 1), (hx + 6 + sway * 0.4, hy - 13.5, 0.3))
-        for dx, dy in ((-5, -5), (-6, -4), (-5, -4), (-4, -4), (-5, -3), (-6, -2)):  # a bolt-shaped clip
-            c.dot(hx + dx, hy + dy, look["crest"])
-    elif style == "gale":
-        c.part(ellipse(hx - 7.5, hy - 8.5, 2, 2.6, 30), look["ribbon"])
+    for x0, x1, tip in fringe:
+        lean = {"volt": -1.5, "blink": 0, "gale": 0}[style]
+        lock((x0, -10), (x0 + lean, -4), (tip[0] - s * 0.4, tip[1]), (x1 + 0.4, -4), (x1, -10.5))
+    # hide the roots of the strands
+    ink.shape(at(*smooth([(-12.6, -9), (-9, -15.4), (0, -18.2), (8.8, -15.8), (13.6, -9.6), (6, -9.2), (-4, -9.2)])), base)
+    # long strands beside the face
+    drop = {"volt": 10, "blink": 14, "gale": 24}[style]
+    lock((-15.4, -7), (-16.6, 4), (-12.4 - s * 1.2, drop - f), (-10, 4), (-10.6, -7))
+    lock((12.6, -8), (13, 2), (14.4 - s * 0.8, drop * 0.8 - f * 0.6), (16, 2), (14.6, -7), light)
+    # the ring of shine, broken up like brush strokes
+    for x0, x1, y, w in ((-9.6, -6, -10.6, 1.5), (-4.6, 0.6, -12.4, 1.9), (2, 6.4, -12.4, 1.8), (7.8, 10.6, -10.8, 1.3)):
+        ink.stroke(at(*bezier((x0, y + 0.8), ((x0 + x1) / 2, y - 0.7), (x1, y + 0.7))), ring, w, taper=True)
+    for x0, y0, x1, y1 in ((-3, -18, -5, -13.8), (3, -18.4, 3.4, -14.4), (8, -16, 9.6, -12.8)):
+        ink.stroke(at((x0, y0), (x1, y1)), dark, 0.5)
+    if style == "volt":  # one wayward strand, and a lightning clip
+        ink.stroke(at(*bezier((0, -18.6), (1 + s, -25), (7 + s, -23.4))), line, 1.9, taper=True)
+        ink.stroke(at(*bezier((0, -18.4), (1 + s, -24.6), (6 + s, -23.4))), base, 0.9, taper=True)
+        ink.shape(at((-9.4, -8.6), (-6, -9), (-7.4, -6), (-5.2, -6.2), (-9.4, -1.4), (-8.6, -4.8), (-10.6, -4.6)), look["bow"][0], rgb("8a5a14"), 0.5)
+    elif style == "blink":
+        for bx, by in ((-9, -10.6), (9.4, -11)):  # ribbons under the buns
+            for d in (-1, 1):
+                ink.shape(at((bx, by), (bx + d * 4.4, by - 2.4), (bx + d * 4.2, by + 2)), look["bow"][0], rgb("7a2444"), 0.5)
+            ink.shape(at(*oval(bx, by, 1.2, 1.3)), look["bow"][1])
+    else:  # a large bow at the back of the head
+        for d, up in ((-1, -3.4), (1, -3)):
+            ink.shape(at(*smooth([(-10.5, -14), (-10.5 + d * 4, -14 + up * 1.5), (-10.5 + d * 7.4, -14 + up), (-10.5 + d * 6.6, -12), (-10.5 + d * 3, -12.4)])),
+                      look["bow"][0], rgb("125046"), 0.6)
+        ink.shape(at(*oval(-10.5, -13.6, 1.6, 1.8)), look["bow"][1], rgb("125046"), 0.4)
 
-    hand = arm_part(arm, -3)
+    hand = draw_arm(arm, -4)
+    c = Canvas(ink.finish())
     for effect in effects:
         effect(c, hand, look["power"])
     return c.image()
@@ -271,7 +367,7 @@ TICK = [(0, 0), (2, -3), (3, 1)]
 
 
 def crackle(x, y, shape):
-    return lambda c, hand, power: spark(c, CX + x, y, shape, power)
+    return lambda c, hand, power: spark(c, CX + x * 1.4, y + 16, shape, power)
 
 
 def palm(shape):
@@ -297,7 +393,7 @@ def motes(seed, n, spread):
     def draw(c, hand, power):
         rng = np.random.default_rng(seed)
         for _ in range(n):
-            x, y = CX + rng.normal(0, spread), 42 + rng.normal(0, spread * 1.3)
+            x, y = CX + rng.normal(0, spread * 1.3), 58 + rng.normal(0, spread * 1.8)
             size = int(rng.integers(1, 4))
             if 2 < x < W - 5 and 2 < y < H - 5:
                 c.dot(x, y, power[int(rng.integers(0, 2))], size, size)
@@ -309,7 +405,7 @@ def gust(x, y, length, phase):
     def draw(c, hand, power):
         pts = [(k, 2.2 * math.sin(k * 0.3 + phase)) for k in range(0, length, 2)]
         curl = [(length + 3.5 * math.sin(a), -3.5 + 3.5 * math.cos(a) + pts[-1][1]) for a in np.linspace(0, 4.4, 9)]
-        spark(c, CX + x, y, pts + curl, power, 0.95)
+        spark(c, CX + x * 1.2, y + 27, pts + curl, power, 0.95)
     return draw
 
 
@@ -413,7 +509,10 @@ def gale():
 
 
 def main(out):
-    for name, sets in {"volt": volt(), "blink": blink(), "gale": gale()}.items():
+    with ProcessPoolExecutor() as pool:
+        girls = {name: pool.submit(draw) for name, draw in (("volt", volt), ("blink", blink), ("gale", gale))}
+        girls = {name: job.result() for name, job in girls.items()}
+    for name, sets in girls.items():
         (out / name).mkdir(parents=True, exist_ok=True)
         for old in (out / name).glob("*.png"):
             old.unlink()
