@@ -2,6 +2,13 @@
 
 **A**musing **M**isuse **O**f **R**eused **Mon**sters.
 
+> This idle toy doth squander thy machine,\
+> Yet may it cheer thee through the weary day.\
+> If mirth be all the profit to be seen,\
+> Is it not useful? Prithee, reader, say.
+
+![Wesnoth characters wander along two windows; one is clicked and speaks, one is thrown across, and a skeleton evolves into a revenant](docs/demo.gif)
+
 Tiny characters that wander around your window borders, in the spirit of KDE's
 old AMOR ("Amusing Misuse Of Resources"). Written in Rust.
 
