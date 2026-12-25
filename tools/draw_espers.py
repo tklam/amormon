@@ -149,6 +149,14 @@ class Ink:
                 self.pen.ellipse([x - r, y - r, x + r, y + r], fill=colour)
                 self.cover.ellipse([x - r, y - r, x + r, y + r], fill=255)
 
+    def lean(self, far, pivot):
+        """Bend everything above the row `pivot` sideways, more and more towards the top."""
+        for img in (self.img, self.alpha):
+            a = np.array(img)
+            for y in range(int(pivot * K)):
+                a[y] = np.roll(a[y], round(far * K * (1 - y / K / pivot) ** 1.4), axis=0)
+            img.paste(Image.fromarray(a))
+
     def finish(self):
         """Scale down, with a crisp outer edge: the desktop may have no compositor."""
         a = np.array(self.alpha.resize((W, H), Image.Resampling.BOX)).astype(float)
@@ -178,11 +186,13 @@ GALE = {"hair": tones("6a5a92 4a3d70 32284f 191230 c8b8ee"), "eyes": tones("0f5a
 
 
 def student(look, style, bob=0, near=(-2, 0), far=(4, 0), arm=(12, 10), far_arm=(-10, -4), eye="open", mouth="smile",
-            head=(0, 0), sway=0.0, lift=0.0, effects=()):
+            head=(0, 0), sway=0.0, lift=0.0, effects=(), aloft=0.0, tilt=0.0):
     """One frame. Limb poses are (angle at the joint, extra bend) in degrees, forwards positive.
 
     `sway` moves hair and skirt back, `lift` lets them float up. `effects` are called with
-    the canvas and the near hand's position once everything else is drawn.
+    the canvas and the near hand's position once everything else is drawn. `aloft` lifts both arms
+    from the sides (just over 0) until they meet over the head (1), and `tilt` leans the body
+    sideways so that the top of the head moves that far.
     """
     ink = Ink()
     light, base, dark, line, ring = look["hair"]
@@ -228,6 +238,20 @@ def student(look, style, bob=0, near=(-2, 0), far=(4, 0), arm=(12, 10), far_arm=
         shade = [(at(*left, *bezier(tip, middle, a)), dark)] if shadow else []
         ink.shape(pts, tone, line, width, shade)
 
+    def raise_arm(side):
+        """Behind the hair, in an arc round that large head."""
+        start = (ox + side * 4, neck + 3.4)
+        turn = math.radians(90 * aloft)
+        elbow = (ox + side * (11 + 9 * math.sin(turn)), neck + 3 - 17 * aloft)
+        hand = (ox + side * (2 + 15 * math.cos(turn)), neck + 2.4 - 42 * math.sin(turn))
+        arc = bezier(start, (2 * elbow[0] - (start[0] + hand[0]) / 2, 2 * elbow[1] - (start[1] + hand[1]) / 2), hand, 10)
+        ink.limb(arc, [2.0] * 9 + [1.8], SKIN, SKIN_LINE, 0.8)
+        ink.limb(arc[:4], [2.5, 2.8, 3.0, 3.2], CLOTH, CLOTH_LINE, 0.8)
+        return hand
+
+    if aloft:
+        raise_arm(1)
+        raised = raise_arm(-1)
     s, f = sway, lift
     # ---- hair behind the body
     if style == "volt":  # a fluffy short bob
@@ -247,7 +271,8 @@ def student(look, style, bob=0, near=(-2, 0), far=(4, 0), arm=(12, 10), far_arm=
             ink.stroke(at(*oval(bx + 0.6, by - 0.6, 3.6, 3.2, 235, 300)), ring, 1.1)
 
     # ---- body
-    draw_arm(far_arm, 4)
+    if not aloft:
+        draw_arm(far_arm, 4)
     leg(far, 2.6)
     leg(near, -2)
     hem = 25 - f * 0.25
@@ -352,7 +377,9 @@ def student(look, style, bob=0, near=(-2, 0), far=(4, 0), arm=(12, 10), far_arm=
                       look["bow"][0], rgb("125046"), 0.6)
         ink.shape(at(*oval(-10.5, -13.6, 1.6, 1.8)), look["bow"][1], rgb("125046"), 0.4)
 
-    hand = draw_arm(arm, -4)
+    hand = raised if aloft else draw_arm(arm, -4)
+    if tilt:
+        ink.lean(tilt, hip)
     c = Canvas(ink.finish())
     for effect in effects:
         effect(c, hand, look["power"])
@@ -448,6 +475,33 @@ def common(look, style, stride=32):
     }
 
 
+REST = dict(bob=0, near=(-2, 0), far=(4, 0), arm=(12, 10), far_arm=(-10, -4), sway=0.0, lift=0.0, aloft=0.0, tilt=0.0)
+SIDES = dict(arm=(-92, 0), far_arm=(92, 0))  # arms straight out
+
+
+def flow(pose, *keys):
+    """Yoga: glide from one pose into the next, and at last back to standing at ease.
+
+    Each key is (frames to get there, frames to hold it, pose); poses build on REST.
+    """
+    def blend(a, b, t):
+        return tuple(blend(p, q, t) for p, q in zip(a, b)) if isinstance(a, tuple) else a + (b - a) * t
+
+    frames, last = [], REST
+    for glide, hold, key in (*keys, (2, 0, {})):
+        face = {k: v for k, v in key.items() if k not in REST}
+        goal = REST | {k: v for k, v in key.items() if k in REST}
+        for i in range(1, glide + 1):
+            t = i / glide
+            t = t * t * (3 - 2 * t)
+            frames.append(pose(**{k: blend(last[k], goal[k], t) for k in REST}, **face))
+        for i in range(hold):  # breathe
+            frames.append(pose(**goal | {"sway": goal["sway"] + (0.4 if i % 2 == 0 else 0)}, **face))
+        last = goal
+    assert len(frames) == 24, len(frames)  # six seconds, twice in every stretch
+    return frames
+
+
 GUARD = dict(near=(-20, -4), far=(24, -8), eye="fierce", mouth="flat")
 
 
@@ -464,6 +518,12 @@ def volt():
         *(pose(arm=(90, 0), sway=2.2 + 0.4 * i, lift=4, effects=(beam(w, i * 2.0),), **GUARD) for i, w in enumerate((1.6, 2.6, 2.2))),
         pose(arm=(84, 8), sway=1, lift=1, effects=(palm(TICK),), **GUARD),
     ]
+    # reach up, bend to either side, then the warrior
+    high, calm = dict(aloft=1.0), dict(eye="shut")
+    warrior = dict(SIDES, bob=5, near=(-52, 6), far=(66, -62))
+    sets["stretch"] = flow(
+        pose, (1, 0, SIDES), (2, 1, high), (2, 2, dict(high, tilt=-22, **calm)), (3, 2, dict(high, tilt=22, **calm)),
+        (2, 0, high), (1, 0, SIDES), (2, 4, dict(warrior, eye="fierce", mouth="flat")))
     return sets
 
 
@@ -488,6 +548,11 @@ def blink():
         motes(40 + x, 7, 10)(c, None, BLINK["power"])
         return c.image()
     sets["attack"] = [pose(**GUARD), gone[1], gone[3], appear(10, 0.6), appear(14, 1), appear(14, 1), gone[4], gone[6]]
+    # the tree, on one leg
+    foot_up = dict(near=(-62, 118))
+    sets["stretch"] = flow(
+        pose, (2, 1, dict(foot_up, **SIDES)), (3, 5, dict(foot_up, aloft=1.0, eye="shut")), (2, 2, dict(foot_up, aloft=1.0, tilt=6, mouth="open")),
+        (2, 1, dict(foot_up, aloft=1.0, eye="shut")), (2, 0, dict(foot_up, **SIDES)), (2, 0, SIDES))
     return sets
 
 
@@ -505,6 +570,11 @@ def gale():
           for i in range(4)),
         pose(arm=(80, 10), sway=1, lift=3, **GUARD),
     ]
+    # sit down cross-legged, and float
+    lotus = dict(near=(-76, 158), far=(76, -158), arm=(-38, 62), far_arm=(38, -62), lift=8, eye="shut")
+    sets["stretch"] = flow(
+        pose, (2, 1, dict(aloft=1.0)), (3, 1, dict(lotus, bob=16)), (3, 2, dict(lotus, bob=6, sway=0.8, effects=(gust(-28, 66, 42, 0),))), (2, 1, dict(lotus, bob=8, sway=0.4, effects=(gust(-24, 66, 38, 2),))),
+        (2, 1, dict(lotus, bob=5, sway=0.8, effects=(gust(-28, 66, 42, 4),))), (3, 1, dict(lotus, bob=16)))
     return sets
 
 

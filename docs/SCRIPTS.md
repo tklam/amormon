@@ -35,6 +35,7 @@ Good to know:
 - Error output goes to the terminal amormon was started from; `amormon -v` shows more.
 - Messages wait until a character is free, and while a fullscreen window is showing.
   At most 20 wait; after that the oldest are dropped. Long ones are cut at 240 characters.
+- With the pomodoro timer on, messages wait for the break, `--say` included.
 - The letters are plain and accented Latin ones; others show as a box.
 - Scripts run as you, with all your rights. Only use ones you trust. What they print is
   only ever drawn, never run.

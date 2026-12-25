@@ -59,6 +59,15 @@ impl Image {
         })
     }
 
+    /// Drawn out to `percent` of its height, feet in place, with `room` more pixels above.
+    fn stretched(&self, percent: usize, room: usize) -> Image {
+        let floor = self.px.iter().rposition(|p| *p != 0).map_or(self.h, |i| i / self.w + 1);
+        Image::map(self.w, floor + room, |x, y| {
+            let up = (floor + room - 1 - y) * 100 / percent;
+            if up < floor { self.px[(floor - 1 - up) * self.w + x] } else { 0 }
+        })
+    }
+
     pub fn scaled(&self, k: usize) -> Image {
         Image::map(self.w * k, self.h * k, |x, y| self.px[y / k * self.w + x / k])
     }
@@ -326,6 +335,7 @@ Licence: {}
                 "attack" => Anim::Attack,
                 "fly" => Anim::Fly,
                 "blink" => Anim::Blink,
+                "stretch" => Anim::Stretch,
                 other => return Err(format!("{name}: unknown animation '{other}'").into()),
             };
             let mut frames = Vec::new();
@@ -351,6 +361,13 @@ Licence: {}
         }
         if !raw.contains_key(&Anim::Walk) || !raw.contains_key(&Anim::Stand) {
             return Err(format!("{name}: needs at least 'walk' and 'stand' animations").into());
+        }
+        if !raw.contains_key(&Anim::Stretch) {
+            // No yoga lessons? Reach up high and sink down low.
+            let still = &raw[&Anim::Stand].0[0];
+            let room = still.h / 5;
+            let frames = [100, 106, 112, 116, 112, 100, 90, 90].map(|p| still.stretched(p, room));
+            raw.insert(Anim::Stretch, (frames.into(), 250));
         }
         let travel = match (def.flies, def.teleports) {
             (true, true) => return Err(format!("{name}: cannot both fly and teleport").into()),
@@ -549,6 +566,7 @@ pub fn bubble(text: &str, k: usize) -> Image {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pet::STRETCH;
 
     #[test]
     fn every_builtin_character_loads_and_stands_on_its_feet() {
@@ -559,7 +577,9 @@ mod tests {
             assert!(c.travel != Travel::Fly || c.anims.contains_key(&Anim::Fly), "{name} has no wings");
             assert!(c.travel != Travel::Teleport || c.anims.contains_key(&Anim::Blink), "{name} cannot vanish");
             assert!((16..=90).contains(&c.body), "{name} is {} tall", c.body);
-            for (anim, (frames, _)) in &c.anims {
+            for (anim, (frames, ms)) in &c.anims {
+                let loops = STRETCH * 1000.0 / (frames.len() as u32 * ms) as f32;
+                assert!(*anim != Anim::Stretch || loops.fract() == 0.0, "{name} is cut short");
                 let foot = |f: &Image| f.px[(f.h - 1) * f.w..].iter().any(|p| p >> 24 == 255);
                 assert!(frames.iter().any(foot), "{name} {anim:?} floats");
                 for p in frames.iter().flat_map(|f| &f.px) {
@@ -645,6 +665,13 @@ mod tests {
         let img = Image { w: 1, h: 2, px: vec![1, 2] };
         assert_eq!(img.raised(0, 2).px, [0, 0, 1, 2]);
         assert_eq!(img.raised(2, 2).px, [1, 2, 0, 0]);
+    }
+
+    #[test]
+    fn stretching_keeps_the_feet_down() {
+        let img = Image { w: 1, h: 4, px: vec![0, 1, 2, 0] };
+        assert_eq!(img.stretched(100, 1).px, [0, 0, 1, 2]);
+        assert_eq!(img.stretched(200, 1).px, [1, 1, 2, 2]);
     }
 
     #[test]

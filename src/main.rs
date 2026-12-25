@@ -7,6 +7,7 @@ mod evolve;
 mod fight;
 mod kwin;
 mod pet;
+mod pomodoro;
 mod script;
 mod sprite;
 mod world;
@@ -14,7 +15,8 @@ mod x11;
 
 use evolve::{Growth, GLOW_STEPS};
 use fight::{Beat, Fight};
-use pet::{Anim, Pet, Rng, State};
+use pet::{Anim, Mood, Pet, Rng, State};
+use pomodoro::Pomodoro;
 use sprite::{Character, Image, Pack, TEAM_COLORS};
 use std::collections::{HashMap, VecDeque};
 use std::error::Error;
@@ -28,12 +30,17 @@ use x11rb::protocol::Event;
 
 const TICK: Duration = Duration::from_millis(33);
 const BUBBLE_SECS: f32 = 6.0;
+/// How many characters come, and from which group, unless told otherwise.
+const COUNT: usize = 3;
+const CAST: &str = "espers";
 const MAX_NEWS: usize = 20;
 
 pub enum Msg {
     Kwin(kwin::Report),
     X(Event),
     Evolve,
+    /// Start the pomodoro timer, or stop it.
+    Pomodoro,
     /// Something for a character to say, already cleaned.
     Say(String),
     Quit,
@@ -52,16 +59,19 @@ Tiny characters that wander around your window borders.
 
 Usage: amormon [OPTIONS] [CHARACTER...]
 
-With no CHARACTER, --count random ones appear. Name characters to choose them;
-a name can be repeated. A group, such as 'birds' or 'wesnoth', brings one of each
-family in it, and 'all' brings one of every family. With --count as well, that many
-are picked at random from the ones you named.
+With no CHARACTER, the three Espers appear; if --count asks for more, random others
+join them. Name characters to choose them; a name can be repeated. A group, such as
+'birds' or 'wesnoth', brings one of each family in it, and 'all' brings one of every
+family. With --count as well, that many are picked at random from the ones you named.
 
 Options:
-  -n, --count N        how many random characters (default 2)
+  -n, --count N        how many characters (default 3)
   -s, --scale N        magnify the sprites 1-8 times (default: match the display)
   -e, --evolve         characters gain experience and evolve into stronger forms
       --no-fight       keep the peace: characters never fight when they meet
+  -p, --pomodoro       characters rest while you focus, and liven up for the break
+      --focus N        minutes to focus (default 25); turns on --pomodoro
+      --break N        minutes of break (default 5); turns on --pomodoro
   -q, --quiet          no speech bubbles at all
       --no-tips        say only what scripts and --say ask for, and no tips
       --no-scripts     do not run your scripts
@@ -71,6 +81,7 @@ Options:
       --credits        where the characters come from, their artists and licences
       --say TEXT       have a running amormon say something ('@goblin Hi!' picks who)
       --evolve-now     make everyone in a running amormon evolve at once
+      --pomodoro-now   start the pomodoro timer in a running amormon, or stop it
       --quit           send a running amormon home
   -v, --verbose        log what the characters are up to
   -h, --help           show this help
@@ -93,6 +104,9 @@ struct Opts {
     scale: Option<usize>,
     evolve: bool,
     no_fight: bool,
+    pomodoro: bool,
+    focus: Option<usize>,
+    rest: Option<usize>,
     quiet: bool,
     no_tips: bool,
     no_scripts: bool,
@@ -114,6 +128,9 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Option<Opts>, Bo
             "-s" | "--scale" => o.scale = Some(number(8)?),
             "-e" | "--evolve" => o.evolve = true,
             "--no-fight" => o.no_fight = true,
+            "-p" | "--pomodoro" => o.pomodoro = true,
+            "--focus" => (o.focus, o.pomodoro) = (Some(number(180)?), true),
+            "--break" => (o.rest, o.pomodoro) = (Some(number(60)?), true),
             "--no-tips" => o.no_tips = true,
             "--no-scripts" => o.no_scripts = true,
             "-q" | "--quiet" => o.quiet = true,
@@ -146,8 +163,12 @@ fn parse_args(mut args: impl Iterator<Item = String>) -> Result<Option<Opts>, Bo
                 kwin::tell_running("Say", Some(&text)).map_err(|e| format!("could not reach a running amormon: {e}"))?;
                 return Ok(None);
             }
-            "--quit" | "--evolve-now" => {
-                let what = if a == "--quit" { "Quit" } else { "Evolve" };
+            "--quit" | "--evolve-now" | "--pomodoro-now" => {
+                let what = match a.as_str() {
+                    "--quit" => "Quit",
+                    "--evolve-now" => "Evolve",
+                    _ => "Pomodoro",
+                };
                 kwin::tell_running(what, None).map_err(|e| format!("could not reach a running amormon: {e}"))?;
                 return Ok(None);
             }
@@ -212,6 +233,9 @@ struct App {
     tips: Vec<String>,
     /// Messages from scripts and `--say` waiting for a free character.
     news: VecDeque<String>,
+    pomodoro: Option<Pomodoro>,
+    /// What the timer has to say; it goes before any news.
+    cue: Option<String>,
 }
 
 impl App {
@@ -236,10 +260,12 @@ impl App {
             }
         }
         if cast.is_empty() || self.opts.count.is_some() {
-            let pool = if cast.is_empty() { everyone } else { std::mem::take(&mut cast) };
             // Shuffle, so nobody appears twice until everybody has appeared once.
-            let mut deck = Vec::new();
-            for _ in 0..self.opts.count.unwrap_or(2) {
+            let (mut deck, mut pool) = (Vec::new(), std::mem::take(&mut cast));
+            if pool.is_empty() {
+                (deck, pool) = everyone.into_iter().partition(|(p, c)| packs[*p].in_group(c, CAST));
+            }
+            for _ in 0..self.opts.count.unwrap_or(COUNT) {
                 if deck.is_empty() {
                     deck = pool.clone();
                 }
@@ -304,9 +330,40 @@ impl App {
         self.say(i, &tip)
     }
 
+    fn mood(&self) -> Mood {
+        self.pomodoro.as_ref().map_or(Mood::Free, Pomodoro::mood)
+    }
+
+    fn focusing(&self) -> bool {
+        matches!(self.mood(), Mood::Focus(_))
+    }
+
+    /// Start the pomodoro timer, or stop it if it is running.
+    fn toggle_pomodoro(&mut self) {
+        self.pomodoro = match self.pomodoro {
+            Some(_) => None,
+            None => Some(Pomodoro::new(self.opts.focus.unwrap_or(25), self.opts.rest.unwrap_or(5))),
+        };
+        self.change_mood();
+    }
+
+    /// The timer has started, stopped or reached its next phase.
+    fn change_mood(&mut self) {
+        let cue = self.pomodoro.as_ref().map_or("No more timer. As you were!".into(), Pomodoro::cue);
+        if self.opts.verbose {
+            eprintln!("pomodoro: {cue}");
+        }
+        self.cue = Some(cue);
+        for a in &mut self.actors {
+            a.pet.rouse(&mut self.rng);
+        }
+    }
+
     /// Give the next waiting message to a character who is free to say it.
     fn announce(&mut self) -> Result<(), Box<dyn Error>> {
-        let Some(message) = self.news.front() else { return Ok(()) };
+        // News waits for the break.
+        let news = self.news.front().filter(|_| !self.focusing());
+        let Some(message) = self.cue.as_ref().or(news) else { return Ok(()) };
         let (who, text) = script::address(message);
         let is_called = |a: &Actor| who.is_none_or(|w| a.art.name.eq_ignore_ascii_case(w) || self.packs[a.pack].in_group(&a.art.name, w));
         // If the one asked for is not here, anybody will do.
@@ -326,7 +383,9 @@ impl App {
             return Ok(());
         }
         let text = text.to_owned();
-        self.news.pop_front();
+        if self.cue.take().is_none() {
+            self.news.pop_front();
+        }
         let i = free[self.rng.below(free.len())];
         if self.opts.verbose {
             eprintln!("{} says: {text}", self.actors[i].art.name);
@@ -473,7 +532,7 @@ impl App {
             striker.lunge = striker.pet.dir * striker.pet.height * 0.2 * f.lunge();
             self.fights.push(f);
         }
-        if !self.opts.no_fight {
+        if !self.opts.no_fight && !self.focusing() {
             self.meet();
         }
         Ok(())
@@ -481,8 +540,10 @@ impl App {
 
     /// Advance the pets by `dt` seconds and bring their windows up to date.
     fn step(&mut self, dt: f32) -> Result<(), Box<dyn Error>> {
+        let (mood, focusing) = (self.mood(), self.focusing());
         for i in 0..self.actors.len() {
             let a = &mut self.actors[i];
+            a.pet.mood = mood;
             let before = a.pet.state;
             a.pet.update(&self.world, dt, &mut self.rng);
             if self.opts.verbose && std::mem::discriminant(&before) != std::mem::discriminant(&a.pet.state) {
@@ -494,13 +555,15 @@ impl App {
             let asleep = settled && a.pet.act == Anim::Sleep;
             let dozed_off = asleep && !a.asleep && !a.art.can_sleep();
             a.asleep = asleep;
-            a.next_tip -= dt;
+            if !focusing {
+                a.next_tip -= dt;
+            }
             let brawling = matches!(a.pet.act, Anim::Attack | Anim::Held);
-            let chatty = a.next_tip <= 0.0 && !brawling && settled && !asleep && a.pet.edge() == Edge::Top;
+            let chatty = a.next_tip <= 0.0 && !focusing && !brawling && settled && !asleep && a.pet.edge() == Edge::Top;
             if chatty {
                 a.next_tip = self.rng.range(60.0, 240.0);
                 self.say_tip(i)?;
-            } else if dozed_off {
+            } else if dozed_off && !focusing {
                 self.say(i, "Zzz...")?;
             }
         }
@@ -647,7 +710,10 @@ impl App {
                     if self.opts.evolve && !self.packs[a.pack].evolutions(&a.art.name).is_empty() {
                         a.growth.gain(2.0); // attention is good for them
                     }
-                    self.say_tip(i)?;
+                    match self.pomodoro.as_ref().filter(|_| self.focusing()) {
+                        Some(p) => self.say(i, &p.status())?,
+                        None => self.say_tip(i)?,
+                    }
                 }
             }
             _ => {}
@@ -678,6 +744,7 @@ impl App {
                     }
                     Msg::Say(_) => {}
                     Msg::Evolve => (0..self.actors.len()).for_each(|i| self.urge(i)),
+                    Msg::Pomodoro => self.toggle_pomodoro(),
                     Msg::Kwin(r) => report = Some(r),
                     Msg::X(Event::PropertyNotify(_) | Event::ConfigureNotify(_)) => stale = track_x11,
                     Msg::X(Event::DestroyNotify(_) | Event::UnmapNotify(_) | Event::MapNotify(_)) => stale = track_x11,
@@ -699,6 +766,9 @@ impl App {
             // Follow a moving window at once rather than on the next tick.
             if moved || dt >= TICK {
                 last = Instant::now();
+                if self.pomodoro.as_mut().is_some_and(|p| p.advance(dt)) {
+                    self.change_mood();
+                }
                 self.step(dt.as_secs_f32().min(0.1))?;
             }
         }
@@ -806,8 +876,20 @@ fn real_main() -> Result<(), Box<dyn Error>> {
         fights: Vec::new(),
         tips,
         news: VecDeque::new(),
+        pomodoro: None,
+        cue: None,
     };
     app.spawn()?;
+    if app.opts.pomodoro {
+        app.toggle_pomodoro();
+    } else {
+        if std::io::stdout().is_terminal() {
+            say!("Need to concentrate? 'amormon --pomodoro-now' starts a pomodoro timer: calm while you\nfocus, lively in your breaks. To start with it, use 'amormon --pomodoro'.");
+        }
+        if !app.opts.no_tips {
+            app.cue = Some("Need to focus? Try my pomodoro timer: amormon --pomodoro-now".into());
+        }
+    }
     app.run(rx, !using_kwin)?;
     if std::io::stdout().is_terminal() {
         say!("\nGoodbye! Thank you to all the artists behind these characters (see --credits).");

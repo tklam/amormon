@@ -48,6 +48,18 @@ pub enum Anim {
     Attack,
     Fly,
     Blink,
+    Stretch,
+}
+
+/// What kind of time it is, when the pomodoro timer runs. The number is how lively to be,
+/// from 0 to 1.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum Mood {
+    /// No timer: do as you please.
+    #[default]
+    Free,
+    Focus(f32),
+    Break(f32),
 }
 
 /// How a pet crosses the gap between two windows.
@@ -63,6 +75,9 @@ pub enum Travel {
 
 /// Seconds for a teleport: half to vanish, half to appear.
 pub const TELEPORT: f32 = 0.8;
+
+/// Seconds for a stretch; animations that divide it evenly are never cut short.
+pub const STRETCH: f32 = 12.0;
 
 const GRAVITY: f32 = 1500.0;
 const MAX_FALL: f32 = 950.0;
@@ -82,6 +97,7 @@ pub struct Pet {
     speed: f32,
     pub height: f32,
     travel: Travel,
+    pub mood: Mood,
     /// Set when the user switches window: go and see.
     curious: bool,
     last_active: Option<u64>,
@@ -100,6 +116,7 @@ impl Pet {
             speed,
             height,
             travel,
+            mood: Mood::Free,
             curious: true,
             last_active: None,
         }
@@ -202,6 +219,11 @@ impl Pet {
         self.set_act(Anim::Stand, 2.5);
     }
 
+    /// Finish what it is doing soon, to do something else.
+    pub fn rouse(&mut self, rng: &mut Rng) {
+        self.act_left = self.act_left.min(rng.range(0.2, 3.0));
+    }
+
     pub fn update(&mut self, world: &World, dt: f32, rng: &mut Rng) {
         if world.screens.is_empty() {
             return;
@@ -210,7 +232,8 @@ impl Pet {
         let active = world.active();
         if active != self.last_active {
             self.last_active = active;
-            if active.is_some() && self.act != Anim::Sleep {
+            let calm = matches!(self.mood, Mood::Focus(_));
+            if active.is_some() && self.act != Anim::Sleep && !calm {
                 self.curious = true;
                 self.act_left = self.act_left.min(rng.range(0.3, 2.5));
             }
@@ -388,6 +411,13 @@ impl Pet {
     fn decide(&mut self, world: &World, at: Option<(u64, Edge)>, rng: &mut Rng) {
         let here = at.map(|a| a.0);
         let upright = at.is_none_or(|a| a.1 == Edge::Top);
+        match self.mood {
+            Mood::Focus(energy) if !rng.chance(energy) => return self.rest(upright, energy, rng),
+            Mood::Break(energy) if upright && self.act != Anim::Stretch && rng.chance(0.2 + 0.4 * energy) => {
+                return self.set_act(Anim::Stretch, STRETCH);
+            }
+            _ => {}
+        }
         let away = world.active().is_some() && world.active() != here;
         let leap = match at {
             _ if self.curious && away => 0.7,
@@ -397,6 +427,7 @@ impl Pet {
             _ => 0.0,
         };
         let leap = if self.travel == Travel::Leap { leap } else { leap + 0.2 };
+        let leap = if let Mood::Break(energy) = self.mood { leap + 0.3 * energy } else { leap };
         self.curious = false;
         if rng.chance(leap)
             && let Some((win, s)) = self.pick_target(world, here, rng) {
@@ -423,11 +454,21 @@ impl Pet {
             self.set_act(Anim::Walk, rng.range(3.0, 12.0));
         } else if roll < 0.45 {
             self.set_act(Anim::Stand, rng.range(1.5, 5.0));
-        } else if upright && roll > 0.9 {
+        } else if upright && roll > 0.9 && !matches!(self.mood, Mood::Break(_)) {
             self.set_act(Anim::Sleep, rng.range(12.0, 40.0));
         } else {
             self.set_act(if upright { Anim::Idle } else { Anim::Walk }, rng.range(2.0, 6.0));
         }
+    }
+
+    /// Stay put, so as not to distract; the livelier, the shorter.
+    fn rest(&mut self, upright: bool, energy: f32, rng: &mut Rng) {
+        let (act, secs) = match rng.unit() {
+            roll if upright && roll < 0.4 => (Anim::Sleep, rng.range(20.0, 60.0)),
+            roll if upright && roll < 0.55 => (Anim::Idle, rng.range(2.0, 5.0)),
+            _ => (Anim::Stand, rng.range(10.0, 40.0)),
+        };
+        self.set_act(act, secs * (1.0 - energy));
     }
 }
 
@@ -539,6 +580,36 @@ mod tests {
             p.knock_back();
             let State::Fall { vx, vy } = p.state else { panic!() };
             assert_eq!((vx.signum() as i32, vy.signum() as i32), want, "{edge:?}");
+        }
+    }
+
+    #[test]
+    fn stays_put_in_focus_and_stretches_in_the_break() {
+        let mut w = world(vec![win(1, 100.0, 300.0, 400.0, 200.0), win(2, 550.0, 200.0, 400.0, 300.0)]);
+        for seed in 1..10 {
+            let mut rng = Rng::new(seed * 7919);
+            let mut p = standing(1, Edge::Top, 50.0);
+            p.act_left = 0.0;
+            p.mood = Mood::Focus(0.0);
+            for step in 0..40_000 {
+                if step % 900 == 0 {
+                    // Switching windows must not wake anybody.
+                    let i = step / 900 % 2;
+                    (w.windows[i].active, w.windows[1 - i].active) = (true, false);
+                }
+                p.update(&w, DT, &mut rng);
+                assert_eq!((p.x, p.y), (150.0, 300.0));
+                assert!(matches!(p.act, Anim::Stand | Anim::Idle | Anim::Sleep));
+            }
+            p.mood = Mood::Break(1.0);
+            p.rouse(&mut rng);
+            let mut seen = std::collections::HashSet::new();
+            for step in 0..9_000 {
+                p.update(&w, DT, &mut rng);
+                assert!(step < 100 || p.act != Anim::Sleep);
+                seen.insert(p.act);
+            }
+            assert!(seen.contains(&Anim::Stretch) && seen.contains(&Anim::Walk), "seed {seed}: {seen:?}");
         }
     }
 

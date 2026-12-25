@@ -44,8 +44,10 @@ stand = { frames = "lion.png", ms = 1000 }
 | `held`    | no     | dragged by the mouse, falling, or parrying  |
 | `fly`     | birds  | flying to another window, or fluttering down |
 | `blink`   | teleporters | vanishing, then appearing: 0.8 seconds in all |
+| `stretch` | no     | pomodoro breaks (without it, `stand` is drawn taller and shorter) |
 | `attack`  | no     | striking in a fight (all lunge forward too) |
 
+- A stretch lasts 12 seconds. Make `stretch` 6 or 12 seconds long, say, so it ends on its last frame.
 - Draw characters **facing right** and upright. They are mirrored and rotated for you.
 - Centre the character horizontally in the image. Empty space around it is cropped.
 - The lowest solid row of an animation is taken as the ground.

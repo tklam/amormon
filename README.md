@@ -36,12 +36,15 @@ Or build it yourself, with Rust 1.88 or newer:
 
 ```sh
 cargo install --path .
-amormon                    # two random characters
+amormon                    # the three Espers
+amormon -n 5               # the Espers and two random others
+amormon -n 2 all           # two random characters
 amormon goblin goblin elf  # these ones
 amormon birds parrotlet    # one of each bird, and another parrotlet
 amormon -n 3 wesnoth       # three random ones from a group
 amormon all                # everybody
 amormon --evolve           # they gain experience and evolve
+amormon --pomodoro         # quiet while you focus, lively in your breaks
 amormon --quit             # send them home
 ```
 
@@ -80,6 +83,20 @@ skitter  > harrow
 Without waiting: middle-click a character, or run `amormon --evolve-now` to evolve
 everyone in a running amormon (this needs a D-Bus session). Evolved forms can also
 be started by name, such as `amormon draug`.
+
+## Pomodoro
+
+```sh
+amormon --pomodoro                 # 25 minutes of focus, 5 minutes of break, and again
+amormon --focus 50 --break 10      # your own lengths
+amormon --pomodoro-now             # start or stop the timer in a running amormon
+```
+
+While you focus, the characters stay where they are and stand, fidget or nap: no walks,
+tips or fights, and messages from scripts wait. In the last tenth of the time they begin to stir.
+When the break comes one of them calls you to stretch, and they grow livelier and livelier,
+stretching along with you. The Espers do yoga. Click a character while you focus to hear how
+much time is left.
 
 ## Fights
 

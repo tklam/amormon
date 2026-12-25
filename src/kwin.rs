@@ -27,6 +27,10 @@ impl Service {
     fn evolve(&self) {
         let _ = self.tx.send(Msg::Evolve);
     }
+    /// Start the pomodoro timer, or stop it.
+    fn pomodoro(&self) {
+        let _ = self.tx.send(Msg::Pomodoro);
+    }
     /// Have a character say something; start with "@name " to choose who.
     fn say(&self, text: &str) {
         let _ = self.tx.send(Msg::Say(crate::script::clean(text)));
@@ -146,7 +150,7 @@ impl Drop for Bus {
     }
 }
 
-/// Send "Quit", "Evolve" or, with its text, "Say" to a running instance.
+/// Send "Quit", "Evolve", "Pomodoro" or, with its text, "Say" to a running instance.
 pub fn tell_running(what: &str, text: Option<&str>) -> Result<(), Box<dyn Error>> {
     let bus = Connection::session()?;
     match text {

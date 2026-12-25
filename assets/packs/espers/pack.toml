@@ -14,6 +14,7 @@ stand  = { frames = "volt/stand{1..6}.png", ms = 300 }
 idle   = { frames = "volt/idle{1..6}.png", ms = 180 }
 sleep  = { frames = "volt/sleep{1..4}.png", ms = 600 }
 held   = { frames = "volt/held{1..2}.png", ms = 180 }
+stretch = { frames = "volt/stretch{1..24}.png", ms = 250 }
 attack = { frames = "volt/attack{1..7}.png", ms = 110 }
 
 [[character]]
@@ -27,6 +28,7 @@ stand  = { frames = "blink/stand{1..6}.png", ms = 300 }
 idle   = { frames = "blink/idle{1..6}.png", ms = 200 }
 sleep  = { frames = "blink/sleep{1..4}.png", ms = 600 }
 held   = { frames = "blink/held{1..2}.png", ms = 180 }
+stretch = { frames = "blink/stretch{1..24}.png", ms = 250 }
 attack = { frames = "blink/attack{1..8}.png", ms = 95 }
 blink  = { frames = "blink/blink{1..8}.png", ms = 100 }
 
@@ -41,5 +43,6 @@ stand  = { frames = "gale/stand{1..6}.png", ms = 300 }
 idle   = { frames = "gale/idle{1..6}.png", ms = 200 }
 sleep  = { frames = "gale/sleep{1..4}.png", ms = 600 }
 held   = { frames = "gale/held{1..2}.png", ms = 180 }
+stretch = { frames = "gale/stretch{1..24}.png", ms = 250 }
 attack = { frames = "gale/attack{1..7}.png", ms = 110 }
 fly    = { frames = "gale/fly{1..4}.png", ms = 130 }
