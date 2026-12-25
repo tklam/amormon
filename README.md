@@ -14,18 +14,40 @@ old AMOR ("Amusing Misuse Of Resources"). Written in Rust.
 
 They walk all the way round a window, upside down included, leap to the window you
 are working in, ride along when you move it, fall off when it closes, doze, and
-now and then offer advice. The cast:
+now and then offer advice.
 
-- **[The Battle for Wesnoth](https://www.wesnoth.org/)**: dwarf, elf, saurian,
-  skeleton, goblin and horseman, who can all evolve into mightier forms.
-- **Animals**: cat, fox and rabbit.
-- **Birds**, who fly from window to window: a blue Pacific parrotlet, a bluebird and
-  a blackbird. The kiwi walks.
-- **Espers**: Volt, Blink and Gale, academy students with powers over lightning, space
-  and wind. Original characters in an anime style, drawn for this project.
-- **Scuttlers**: Pip, Dot, Crank and Skitter, spider machines with six legs and two hands.
-  Dot flies, and Skitter evolves. Original characters, also drawn for this project.
-- **[Tuxemon](https://www.tuxemon.org/)**: thirteen monsters, some of which evolve.
+## The cast
+
+**Espers**: Volt, Blink and Gale, academy students with powers over lightning, space
+and wind. Original characters in an anime style, drawn for this project.
+
+![Volt, Blink and Gale](docs/cast/espers.png)
+
+**Scuttlers**: Pip, Dot, Crank and Skitter, spider machines with six legs and two hands.
+Dot flies, and Skitter evolves into Harrow, on the right. Original characters, also drawn
+for this project.
+
+![Pip, Dot, Crank, Skitter and Harrow](docs/cast/scuttlers.png)
+
+**[The Battle for Wesnoth](https://www.wesnoth.org/)**: dwarf, elf, saurian,
+skeleton, goblin and horseman, who can all [evolve](#evolution) into mightier forms.
+
+![Dwarf, elf, saurian, skeleton, goblin and horseman](docs/cast/wesnoth.png)
+
+**Animals**: cat, fox and rabbit.
+
+![Cat, fox and rabbit](docs/cast/animals.png)
+
+**Birds**, who fly from window to window: a blue Pacific parrotlet, a bluebird and
+a blackbird. The kiwi walks.
+
+![Parrotlet, bluebird, blackbird and kiwi](docs/cast/birds.png)
+
+**[Tuxemon](https://www.tuxemon.org/)**: thirteen monsters, some of which evolve: tweesher,
+heronquak, eaglace, elofly, elowind, elostorm, hatchling, birdling, agnite, agnidon, agnigon,
+budaye and cochini.
+
+![The thirteen Tuxemon, in the order listed](docs/cast/tuxemon.png)
 
 ## Install
 
@@ -80,6 +102,11 @@ agnite   > agnidon > agnigon
 skitter  > harrow
 ```
 
+The evolved Wesnoth characters: steelclad, lord, captain, marshal, hero, champion, ambusher,
+flanker, revenant, draug, impaler, rouser, knight, paladin and grand-knight.
+
+![The fifteen evolved Wesnoth characters, in the order listed](docs/cast/wesnoth-evolved.png)
+
 Without waiting: middle-click a character, or run `amormon --evolve-now` to evolve
 everyone in a running amormon (this needs a D-Bus session). Evolved forms can also
 be started by name, such as `amormon draug`.
@@ -92,8 +119,9 @@ amormon --focus 50 --break 10      # your own lengths
 amormon --pomodoro-now             # start or stop the timer in a running amormon
 ```
 
-While you focus, the characters stay where they are and stand, fidget or nap: no walks,
-tips or fights, and messages from scripts wait. In the last tenth of the time they begin to stir.
+While you focus, the characters come to the window you are working in and settle there to stand,
+fidget or nap: no walks, tips or fights, and messages from scripts wait. When you switch windows
+they follow, and settle again. In the last tenth of the time they begin to stir and walk about.
 When the break comes one of them calls you to stretch, and they grow livelier and livelier,
 stretching along with you. The Espers do yoga. Click a character while you focus to hear how
 much time is left.
@@ -163,5 +191,7 @@ and licence:
 The Wesnoth sprites are under the GNU GPL version 2 or later, © their artists,
 who are credited file by file in
 [assets/packs/wesnoth/CREDITS.csv](assets/packs/wesnoth/CREDITS.csv).
+The pictures in `docs/cast/` are made from these sprites by `tools/draw_cast.py`, and each
+keeps the licence of the art it shows.
 These works are named only to credit them. This project is not affiliated with or
 endorsed by the Battle for Wesnoth, Tuxemon or KDE projects.

@@ -177,6 +177,10 @@ impl Pet {
         (self.speed, self.height, self.travel) = (speed, height, travel);
     }
 
+    fn focusing(&self) -> bool {
+        matches!(self.mood, Mood::Focus(_))
+    }
+
     pub fn settled(&self) -> bool {
         matches!(self.state, State::Border { .. } | State::Ground)
     }
@@ -232,8 +236,8 @@ impl Pet {
         let active = world.active();
         if active != self.last_active {
             self.last_active = active;
-            let calm = matches!(self.mood, Mood::Focus(_));
-            if active.is_some() && self.act != Anim::Sleep && !calm {
+            // In focus time even sleepers follow the user, to settle down again over there.
+            if active.is_some() && (self.act != Anim::Sleep || self.focusing()) {
                 self.curious = true;
                 self.act_left = self.act_left.min(rng.range(0.3, 2.5));
             }
@@ -390,12 +394,14 @@ impl Pet {
         self.state = State::Fall { vx: 0.0, vy: 0.0 };
     }
 
-    /// Somewhere to jump to: usually the window the user is working in.
+    /// Somewhere to jump to: usually the window the user is working in, and only that one
+    /// in focus time.
     fn pick_target(&self, world: &World, here: Option<u64>, rng: &mut Rng) -> Option<(u64, f32)> {
         let active = world.active().and_then(|a| world.find(a));
         for n in 0..12 {
             let i = match active {
                 Some(a) if n < 6 => a,
+                _ if self.focusing() => return None,
                 _ if world.windows.is_empty() => return None,
                 _ => rng.below(world.windows.len()),
             };
@@ -411,6 +417,12 @@ impl Pet {
     fn decide(&mut self, world: &World, at: Option<(u64, Edge)>, rng: &mut Rng) {
         let here = at.map(|a| a.0);
         let upright = at.is_none_or(|a| a.1 == Edge::Top);
+        let away = world.active().is_some() && world.active() != here;
+        if self.focusing()
+            && away
+            && let Some(target) = self.pick_target(world, here, rng) {
+                return self.set_off(world, target);
+            }
         match self.mood {
             Mood::Focus(energy) if !rng.chance(energy) => return self.rest(upright, energy, rng),
             Mood::Break(energy) if upright && self.act != Anim::Stretch && rng.chance(0.2 + 0.4 * energy) => {
@@ -418,7 +430,6 @@ impl Pet {
             }
             _ => {}
         }
-        let away = world.active().is_some() && world.active() != here;
         let leap = match at {
             _ if self.curious && away => 0.7,
             None => 0.35,
@@ -429,21 +440,12 @@ impl Pet {
         let leap = if self.travel == Travel::Leap { leap } else { leap + 0.2 };
         let leap = if let Mood::Break(energy) = self.mood { leap + 0.3 * energy } else { leap };
         self.curious = false;
-        if rng.chance(leap)
-            && let Some((win, s)) = self.pick_target(world, here, rng) {
-                let to = Edge::Top.point(&world.windows[world.find(win).unwrap()].rect, s);
-                let d = ((to.0 - self.x).powi(2) + (to.1 - self.y).powi(2)).sqrt();
-                let from = (self.x, self.y);
-                let dur = match self.travel {
-                    Travel::Fly => (d / 260.0).clamp(1.2, 6.0),
-                    Travel::Leap => (d / 700.0).clamp(0.55, 1.5),
-                    Travel::Teleport => TELEPORT,
-                };
-                self.anim_time = 0.0;
-                self.state = State::Leap { from, win, s, t: 0.0, dur };
-                return;
+        if !self.focusing()
+            && rng.chance(leap)
+            && let Some(target) = self.pick_target(world, here, rng) {
+                return self.set_off(world, target);
             }
-        if !upright && rng.chance(0.12) {
+        if !upright && !self.focusing() && rng.chance(0.12) {
             return self.drop_off();
         }
         let roll = rng.unit();
@@ -459,6 +461,21 @@ impl Pet {
         } else {
             self.set_act(if upright { Anim::Idle } else { Anim::Walk }, rng.range(2.0, 6.0));
         }
+    }
+
+    /// Leave for `s` pixels along the top of window `win`.
+    fn set_off(&mut self, world: &World, (win, s): (u64, f32)) {
+        let to = Edge::Top.point(&world.windows[world.find(win).unwrap()].rect, s);
+        let d = ((to.0 - self.x).powi(2) + (to.1 - self.y).powi(2)).sqrt();
+        let from = (self.x, self.y);
+        let dur = match self.travel {
+            Travel::Fly => (d / 260.0).clamp(1.2, 6.0),
+            Travel::Leap => (d / 700.0).clamp(0.55, 1.5),
+            Travel::Teleport => TELEPORT,
+        };
+        self.curious = false;
+        self.anim_time = 0.0;
+        self.state = State::Leap { from, win, s, t: 0.0, dur };
     }
 
     /// Stay put, so as not to distract; the livelier, the shorter.
@@ -584,29 +601,52 @@ mod tests {
     }
 
     #[test]
-    fn stays_put_in_focus_and_stretches_in_the_break() {
+    fn settles_on_the_active_window_in_focus_and_stretches_in_the_break() {
         let mut w = world(vec![win(1, 100.0, 300.0, 400.0, 200.0), win(2, 550.0, 200.0, 400.0, 300.0)]);
         for seed in 1..10 {
             let mut rng = Rng::new(seed * 7919);
             let mut p = standing(1, Edge::Top, 50.0);
             p.act_left = 0.0;
+            p.travel = [Travel::Leap, Travel::Fly, Travel::Teleport][seed as usize % 3];
             p.mood = Mood::Focus(0.0);
+            let mut spot = (0.0, 0.0);
             for step in 0..40_000 {
                 if step % 900 == 0 {
-                    // Switching windows must not wake anybody.
                     let i = step / 900 % 2;
                     (w.windows[i].active, w.windows[1 - i].active) = (true, false);
                 }
                 p.update(&w, DT, &mut rng);
-                assert_eq!((p.x, p.y), (150.0, 300.0));
-                assert!(matches!(p.act, Anim::Stand | Anim::Idle | Anim::Sleep));
+                // Ten seconds are enough to get there; then it keeps still.
+                if step % 900 == 300 {
+                    spot = (p.x, p.y);
+                } else if step % 900 > 300 {
+                    assert!(matches!(p.state, State::Border { win, edge: Edge::Top, .. } if Some(win) == w.active()));
+                    assert_eq!((p.x, p.y), spot);
+                    assert!(matches!(p.act, Anim::Stand | Anim::Idle | Anim::Sleep));
+                }
+            }
+            // Stirring means walking about, but not leaving the window.
+            p.mood = Mood::Focus(0.5);
+            for _ in 0..20_000 {
+                p.update(&w, DT, &mut rng);
+                assert!(matches!(p.state, State::Border { win, .. } if Some(win) == w.active()));
+            }
+            // With no room on the active window, it stays where it is.
+            p.mood = Mood::Focus(0.0);
+            p.state = State::Ground;
+            p.act_left = 0.0;
+            let mut full = world(vec![win(1, 0.0, 0.0, 1000.0, 760.0)]);
+            full.windows[0].active = true;
+            for _ in 0..5_000 {
+                p.update(&full, DT, &mut rng);
+                assert_eq!(p.state, State::Ground);
             }
             p.mood = Mood::Break(1.0);
             p.rouse(&mut rng);
             let mut seen = std::collections::HashSet::new();
             for step in 0..9_000 {
                 p.update(&w, DT, &mut rng);
-                assert!(step < 100 || p.act != Anim::Sleep);
+                assert!(step < 100 || p.anim() != Anim::Sleep);
                 seen.insert(p.act);
             }
             assert!(seen.contains(&Anim::Stretch) && seen.contains(&Anim::Walk), "seed {seed}: {seen:?}");
