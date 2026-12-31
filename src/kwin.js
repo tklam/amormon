@@ -53,7 +53,10 @@
 
     function watch(w) {
         on(w, ["frameGeometryChanged", "minimizedChanged", "desktopsChanged",
-            "activitiesChanged", "fullScreenChanged", "hiddenChanged"]);
+            "activitiesChanged", "fullScreenChanged", "hiddenChanged",
+            // Plasma 6 tells scripts about restacking only here, not on the workspace. It
+            // matters: windowActivated can come before the window has been raised.
+            "stackingOrderChanged"]);
     }
 
     (workspace.stackingOrder || []).forEach(watch);
